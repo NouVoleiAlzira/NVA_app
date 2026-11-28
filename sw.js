@@ -1,6 +1,6 @@
 // Service Worker - Nou Volei Alzira
 // Sube el número de versión cada vez que quieras forzar una renovación completa de la caché.
-const VERSION = "nva-v245";
+const VERSION = "nva-v246";
 
 const SHELL_CACHE = VERSION + "-shell";
 const CDN_CACHE = VERSION + "-cdn";
@@ -144,6 +144,9 @@ self.addEventListener("fetch", (event) => {
     event.respondWith(cacheFirst(req, CDN_CACHE));
     return;
   }
+
+  // La página pública de partidos (partidos/) va por libre: siempre en directo
+  if (url.pathname.includes("/partidos/")) return;
 
   // Archivos propios de la app
   if (url.origin === self.location.origin) {

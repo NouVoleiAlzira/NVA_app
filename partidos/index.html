@@ -1,0 +1,316 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#0D1B45">
+<title>Nou Vòlei Alzira · Partidos y resultados</title>
+<meta name="description" content="Partidos, resultados, clasificación y entrenamientos de los equipos del Club Nou Vòlei Alzira.">
+<link rel="icon" href="../icons/icon-192.png">
+<link rel="apple-touch-icon" href="../icons/apple-touch-icon.png">
+<!--
+  Página pública (sin usuario ni contraseña) para las familias.
+  Los datos los genera cada día la tarea .github/workflows/pagina-publica.yml
+  en datos.json: aquí no se lee nada de Supabase.
+-->
+<style>
+@font-face{font-family:"Barlow";font-weight:400;font-display:swap;src:url(../fonts/barlow-latin-400-normal.woff2) format("woff2")}
+@font-face{font-family:"Barlow";font-weight:600;font-display:swap;src:url(../fonts/barlow-latin-600-normal.woff2) format("woff2")}
+@font-face{font-family:"Barlow";font-weight:700 900;font-display:swap;src:url(../fonts/barlow-latin-700-normal.woff2) format("woff2")}
+@font-face{font-family:"BC";font-style:italic;font-weight:600 900;font-display:swap;src:url(../fonts/barlow-condensed-latin-800-italic.woff2) format("woff2")}
+:root{color-scheme:dark;--txt-1:#E9EEFA;--txt-2:#A9B6DA;--ok:#7BE0AB;--mal:#FF9AA5;--aviso:#FFD866;--balon:#F5C518;--borde:rgba(233,238,250,.13);--fila:rgba(233,238,250,.06);--win:linear-gradient(180deg,#1A3278,#132662)}
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;font-family:Barlow,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color:var(--txt-1);background:radial-gradient(60% 30% at 20% 0%,rgba(47,91,224,.45),transparent 70%),radial-gradient(50% 25% at 90% 40%,rgba(214,40,57,.16),transparent 70%),#0D1B45;background-attachment:fixed;min-height:100vh}
+button{font:inherit;color:inherit}
+a{color:inherit}
+header{position:sticky;top:0;z-index:5;background:linear-gradient(180deg,#0D1B45 70%,rgba(13,27,69,.94));padding:calc(12px + env(safe-area-inset-top)) 16px 10px;display:flex;align-items:center;gap:12px;border-bottom:3px solid transparent;border-image:linear-gradient(90deg,#F5C518,#F04A5D) 1}
+header img{width:52px;height:52px;flex:none}
+header h1{font-family:BC,"Arial Narrow",sans-serif;font-style:italic;font-weight:800;font-size:1.65rem;line-height:1;margin:0;letter-spacing:.01em}
+header p{margin:2px 0 0;color:var(--txt-2);font-size:.85rem;font-weight:600}
+main{padding:14px 16px 40px;max-width:560px;margin:0 auto}
+.chips{display:flex;gap:8px;overflow-x:auto;margin:0 -16px;padding:2px 16px 10px;scrollbar-width:none;-webkit-overflow-scrolling:touch}
+.chips::-webkit-scrollbar{display:none}
+.chip{flex:none;padding:9px 14px;border-radius:999px;border:1px solid var(--borde);background:var(--fila);font-weight:600;font-size:.9rem;white-space:nowrap;cursor:pointer}
+.chip.on{background:linear-gradient(135deg,#FFE070,#F5C518);color:#1a1a1a;border-color:transparent;font-weight:800}
+.chip:focus-visible,.tab:focus-visible,.btn:focus-visible{outline:none;box-shadow:0 0 0 3px rgba(245,197,24,.45)}
+.tabs{display:flex;background:rgba(7,15,43,.45);border:1px solid var(--borde);border-radius:14px;padding:4px;margin:6px 0 14px}
+.tab{flex:1;text-align:center;padding:9px 4px;border-radius:10px;font-weight:700;font-size:.9rem;color:var(--txt-2);background:none;border:0;cursor:pointer}
+.tab.on{background:linear-gradient(135deg,#3B67EC,#1B3A8C);color:#fff;box-shadow:inset 0 1px 0 rgba(255,255,255,.2)}
+.card{background:var(--win);border:1px solid var(--borde);border-radius:20px;padding:16px;margin-bottom:14px;box-shadow:0 30px 70px -30px rgba(0,0,0,.75),inset 0 1px 0 rgba(255,255,255,.07)}
+.et{font-family:BC,"Arial Narrow",sans-serif;font-style:italic;font-weight:800;font-size:1.3rem;margin:0 0 10px;display:flex;align-items:center;gap:8px}
+.et .ico{width:34px;height:34px;border-radius:10px;display:grid;place-items:center;font-size:1.1rem;font-style:normal;background:linear-gradient(135deg,#FFE070,#F5C518);flex:none}
+.prox .cuando{color:var(--aviso);font-weight:800;text-align:center;font-size:1.05rem}
+.prox .sub{color:var(--txt-2);text-align:center;font-size:.9rem;margin-top:2px}
+.duelo{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:8px;margin:14px 0 10px}
+.eq{text-align:center;font-weight:800;font-size:.95rem;line-height:1.15;overflow-wrap:anywhere}
+.eq .esc{width:74px;height:74px;object-fit:contain;display:block;margin:0 auto 6px;filter:drop-shadow(0 6px 10px rgba(0,0,0,.45))}
+.eq .sin{width:74px;height:74px;margin:0 auto 6px;border-radius:50%;display:grid;place-items:center;font-size:2rem;background:rgba(255,255,255,.08);border:1px solid var(--borde)}
+.vs{font-family:BC,"Arial Narrow",sans-serif;font-style:italic;font-weight:800;font-size:1.6rem;color:var(--balon)}
+.vs.res{font-style:normal;color:#fff}
+.lugar{display:flex;align-items:center;justify-content:center;gap:6px;font-weight:600;font-size:.92rem;text-decoration:underline;text-decoration-color:rgba(255,255,255,.3);text-underline-offset:3px;text-align:center}
+.btns{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:14px}
+.btn{border:0;border-radius:14px;min-height:44px;font-weight:700;font-size:.9rem;color:#fff;display:flex;align-items:center;justify-content:center;gap:6px;cursor:pointer;text-decoration:none;box-shadow:inset 0 1px 0 rgba(255,255,255,.2),0 10px 20px -10px rgba(0,0,0,.7)}
+.b-azul{background:linear-gradient(135deg,#3B67EC,#1B3A8C)}.b-wa{background:#1fa855}
+.suscribir{display:block;text-align:center;margin-top:12px;color:#9CBBFF;font-weight:700;font-size:.88rem;text-decoration:none}
+.p{display:block;width:100%;text-align:left;background:var(--fila);border:1px solid var(--borde);border-radius:14px;padding:10px 12px;margin-bottom:8px}
+button.p{cursor:pointer}
+.p .l1{font-size:.88rem;color:var(--txt-2)}.p .l1 b{color:var(--txt-1);margin-right:6px}
+.p .l2{display:grid;grid-template-columns:1fr 64px 1fr;gap:8px;align-items:center;margin-top:6px;font-weight:600;font-size:.92rem}
+.p .l2>span:first-child{text-align:right}
+.p .l2>span{overflow-wrap:anywhere}
+.p .nva{font-weight:800}
+.p.pasado{opacity:.92}
+.pill{text-align:center;border-radius:10px;padding:4px 0;font-weight:800;background:rgba(59,103,236,.35);border:1px solid rgba(156,187,255,.55)}
+.pill.g{background:rgba(52,199,132,.25);border-color:rgba(123,224,171,.6)}
+.pill.pe{background:rgba(229,72,77,.22);border-color:rgba(255,154,165,.55)}
+.pill.n{background:rgba(255,255,255,.08);border-color:var(--borde);color:var(--txt-2)}
+.sets{color:var(--txt-2);font-size:.8rem;text-align:center;margin-top:4px}
+.anul{display:inline-block;margin-top:8px;padding:3px 10px;border-radius:999px;border:1px solid rgba(255,216,102,.5);background:rgba(255,216,102,.1);color:var(--aviso);font-weight:700;font-size:.82rem}
+.liga{color:var(--txt-2);font-weight:600;font-size:.85rem;margin:-4px 0 8px}
+table{width:100%;border-collapse:collapse;font-size:.88rem}
+th{color:var(--txt-2);font-weight:700;font-size:.75rem;text-transform:uppercase;padding:6px 4px;text-align:center}
+td{padding:9px 4px;text-align:center;border-top:1px solid var(--borde)}
+td.n,th.n{text-align:left}
+td.n{font-weight:600;overflow-wrap:anywhere}
+td.pt{font-weight:800}
+tr.yo td{background:rgba(245,197,24,.16);color:#fff;font-weight:800}
+tr.yo td:first-child{border-radius:10px 0 0 10px}tr.yo td:last-child{border-radius:0 10px 10px 0}
+.pos{display:inline-grid;place-items:center;width:24px;height:24px;border-radius:7px;background:rgba(255,255,255,.08);font-weight:800}
+.leyenda{color:var(--txt-2);font-size:.78rem;margin-top:10px}
+.semana{color:var(--txt-2);font-weight:600;font-size:.85rem;margin:-4px 0 10px}
+.dia{display:flex;gap:12px;align-items:center;padding:10px 12px;background:var(--fila);border:1px solid var(--borde);border-radius:14px;margin-bottom:8px}
+.dia .d{width:46px;flex:none;text-align:center;font-family:BC,"Arial Narrow",sans-serif;font-weight:800;font-size:1.05rem;line-height:1}
+.dia .d small{display:block;font-family:Barlow,sans-serif;font-weight:600;font-size:.72rem;color:var(--txt-2);margin-top:3px}
+.dia .h{font-weight:800}.dia .c{color:var(--txt-2);font-size:.85rem}
+.dia.x{opacity:.8;background:repeating-linear-gradient(135deg,rgba(255,255,255,.05) 0 8px,transparent 8px 16px)}
+.dia.x .h{text-decoration:line-through}
+.eqn{font-weight:800;color:var(--balon);font-size:.85rem;margin-bottom:2px;text-transform:uppercase}
+.vacio{color:var(--txt-2);font-size:.92rem;margin:4px 0;line-height:1.4}
+footer{color:var(--txt-2);font-size:.8rem;text-align:center;margin-top:18px;line-height:1.6}
+footer a{color:#9CBBFF}
+[hidden]{display:none!important}
+@media (min-width:600px){header{justify-content:center}}
+</style>
+</head>
+<body>
+<header>
+  <img src="../LOGOs/LOGO%20NVA.png" alt="">
+  <div><h1>NOU VÒLEI ALZIRA</h1><p>Partidos, resultados y entrenamientos</p></div>
+</header>
+<main>
+  <nav class="chips" id="chips" aria-label="Equipos"></nav>
+  <div id="vista"><p class="vacio">Cargando…</p></div>
+  <footer id="pie"></footer>
+</main>
+<script>
+(function () {
+  "use strict";
+  const DIAS = ["Domingo", "Lunes", "Martes", "Miércoles", "Jueves", "Viernes", "Sábado"];
+  const DIAS_C = ["Dom", "Lun", "Mar", "Mié", "Jue", "Vie", "Sáb"];
+  const MESES = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre"];
+  const ICO_MOTIVO = { "Alerta meteorológica": "🌧️", "Instalación NO disponible": "🚧", "Festivo": "📅", "Motivos sanitarios": "🩺", "Otros eventos": "🏆" };
+  const RECUERDA = "NVA_PUBLICA_EQUIPO";
+  const esc = v => String(v == null ? "" : v).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+  const fecha = iso => new Date(iso + "T12:00:00");
+  const iso = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+  const sumar = (s, n) => { const d = fecha(s); d.setDate(d.getDate() + n); return iso(d); };
+  const hoy = () => iso(new Date());
+  const corto = s => { const d = fecha(s); return `${DIAS_C[d.getDay()]} ${d.getDate()}/${d.getMonth() + 1}`; };
+  const largo = s => { const d = fecha(s); return `${DIAS[d.getDay()]} ${d.getDate()} de ${MESES[d.getMonth()]}`; };
+  const motivo = m => `${ICO_MOTIVO[m] ? ICO_MOTIVO[m] + " " : ""}${esc(m)}`;
+  const mapa = q => "https://www.google.com/maps/search/?api=1&query=" + encodeURIComponent(q);
+  const leer = k => { try { return localStorage.getItem(k); } catch (e) { return null; } };
+  const guardar = (k, v) => { try { localStorage.setItem(k, v); } catch (e) {} };
+
+  let datos = null, sel = "", tab = "partidos";
+
+  // ---------- Partidos ----------
+  const ganado = p => p.res ? (p.casa ? p.res.l > p.res.v : p.res.v > p.res.l) : null;
+  function pastilla(p) {
+    if (p.res) return `<span class="pill ${ganado(p) ? "g" : "pe"}">${p.res.l} - ${p.res.v}</span>`;
+    return `<span class="pill n">${p.fecha >= hoy() && !p.anulado ? "VS" : "-"}</span>`;
+  }
+  function filaPartido(eq, p, conEquipo) {
+    const lugar = p.campo || (p.casa ? "Local" : "Visitante");
+    return `${conEquipo ? `<div class="eqn">${esc(eq.nombre)} · ${esc(eq.categoria)}</div>` : ""}
+      <div class="l1"><b>${conEquipo ? esc(corto(p.fecha)) : p.jornada ? "Jornada " + esc(p.jornada) : esc(corto(p.fecha))}</b>${conEquipo ? "" : esc(corto(p.fecha)) + " · "}${p.hora ? esc(p.hora) : "hora por confirmar"} · ${esc(lugar)}</div>
+      <div class="l2"><span class="${p.casa ? "nva" : ""}">${esc(p.local)}</span>${pastilla(p)}<span class="${p.casa ? "" : "nva"}">${esc(p.visitante)}</span></div>
+      ${p.sets && p.sets.length ? `<div class="sets">${p.sets.map(esc).join(" · ")}</div>` : ""}
+      ${p.anulado ? `<span class="anul">🚫 Anulado · ${motivo(p.anulado)}</span>` : ""}`;
+  }
+  function proximo(eq) {
+    const h = hoy();
+    return eq.partidos.filter(p => p.fecha >= h && !p.res && !p.anulado).sort((a, b) => (a.fecha + a.hora).localeCompare(b.fecha + b.hora))[0];
+  }
+  function escudoHtml(src) { return src ? `<img class="esc" src="${esc(src)}" alt="" loading="lazy">` : `<div class="sin">🏐</div>`; }
+  function tarjetaProximo(eq) {
+    const p = proximo(eq);
+    if (!p) return `<div class="card prox"><div class="et"><span class="ico">🏐</span>Próximo partido</div><p class="vacio">No hay más partidos programados por ahora.</p></div>`;
+    const nva = { nombre: eq.nombre, esc: eq.escudo }, otro = { nombre: p.rival, esc: p.escudoRival };
+    const [l, v] = p.casa ? [nva, otro] : [otro, nva];
+    const lugar = p.campo || (p.casa ? "Local" : "Visitante");
+    return `<div class="card prox">
+      <div class="et"><span class="ico">🏐</span>Próximo partido</div>
+      <div class="cuando">${esc(largo(p.fecha))}${p.hora ? " · " + esc(p.hora) : ""}</div>
+      <div class="sub">${p.jornada ? "Jornada " + esc(p.jornada) : ""}${p.hora ? "" : (p.jornada ? " · " : "") + "Hora por confirmar"}</div>
+      <div class="duelo">
+        <div class="eq">${escudoHtml(l.esc)}${esc(l.nombre)}</div>
+        <div class="vs">VS</div>
+        <div class="eq">${escudoHtml(v.esc)}${esc(v.nombre)}</div>
+      </div>
+      ${p.campo ? `<a class="lugar" href="${mapa(p.campo)}" target="_blank" rel="noopener">📍 ${esc(lugar)}</a>` : `<div class="lugar">📍 ${esc(lugar)}</div>`}
+      ${p.anulado ? `<div style="text-align:center"><span class="anul">🚫 Anulado · ${motivo(p.anulado)}</span></div>` : ""}
+      <div class="btns">
+        <button type="button" class="btn b-azul" data-accion="calendario">📅 A mi calendario</button>
+        <button type="button" class="btn b-wa" data-accion="compartir">Compartir</button>
+      </div>
+    </div>`;
+  }
+  function vistaPartidos(eq) {
+    const h = hoy();
+    const lista = eq.partidos.length ? eq.partidos.map(p => `<div class="p${p.fecha < h ? " pasado" : ""}">${filaPartido(eq, p, false)}</div>`).join("")
+      : `<p class="vacio">Todavía no hay partidos. Saldrán cuando el club suba el calendario de la federación.</p>`;
+    return tarjetaProximo(eq) + `<div class="card"><div class="et"><span class="ico">🏆</span>Todos los partidos</div>${lista}
+      ${eq.partidos.length ? `<a class="suscribir" id="suscribir" href="#">📲 Tener todos los partidos en mi calendario</a>` : ""}</div>`;
+  }
+
+  // ---------- Clasificación ----------
+  function vistaClasificacion(eq) {
+    const c = eq.clasificacion;
+    if (!c) return `<div class="card"><div class="et"><span class="ico">📊</span>Clasificación</div><p class="vacio">Todavía no hay clasificación de este equipo.</p></div>`;
+    return `<div class="card"><div class="et"><span class="ico">📊</span>Clasificación</div>
+      ${c.liga ? `<div class="liga">${esc(c.liga)}</div>` : ""}
+      <table><thead><tr><th>#</th><th class="n">Equipo</th><th>PJ</th><th>PG</th><th>PP</th><th>Ptos</th></tr></thead><tbody>
+      ${c.filas.map(f => `<tr${f.propio ? ' class="yo"' : ""}><td><span class="pos">${esc(f.pos)}</span></td><td class="n">${esc(f.nombre)}</td><td>${esc(f.pj)}</td><td>${esc(f.pg)}</td><td>${esc(f.pp)}</td><td class="pt">${esc(f.pts)}</td></tr>`).join("")}
+      </tbody></table>
+      <div class="leyenda">Datos de la federación (fvbcv.com)${c.fecha ? " del " + esc(c.fecha) : ""}.</div></div>`;
+  }
+
+  // ---------- Entrenamientos ----------
+  function lunesSemana() {   // la semana en curso; el sábado y el domingo, la siguiente
+    const d = new Date(); d.setHours(12, 0, 0, 0);
+    const dia = d.getDay();
+    d.setDate(d.getDate() + (dia === 0 ? 1 : dia === 6 ? 2 : 1 - dia));
+    return iso(d);
+  }
+  function vistaEntrenos(eq) {
+    const lun = lunesSemana(), vie = sumar(lun, 4);
+    const tit = `Semana del ${fecha(lun).getDate()} de ${MESES[fecha(lun).getMonth()]} al ${fecha(vie).getDate()} de ${MESES[fecha(vie).getMonth()]}`;
+    if (!eq.entrenos.length) return `<div class="card"><div class="et"><span class="ico">🗓️</span>Entrenos</div><p class="vacio">Este equipo no tiene horario de entrenamientos publicado.</p></div>`;
+    const filas = eq.entrenos.map(t => {
+      const f = sumar(lun, t.dia - 1), a = (eq.anulados || {})[f];
+      return `<div class="dia${a ? " x" : ""}"><div class="d">${DIAS_C[(t.dia) % 7].toUpperCase()}<small>${fecha(f).getDate()}/${fecha(f).getMonth() + 1}</small></div>
+        <div><div class="h">${esc(t.ini)} - ${esc(t.fin)}</div><div class="c">${esc(t.lugar)}</div>${a ? `<span class="anul">🚫 Anulado · ${motivo(a)}</span>` : ""}</div></div>`;
+    }).join("");
+    return `<div class="card"><div class="et"><span class="ico">🗓️</span>Entrenos</div><div class="semana">${esc(tit)}</div>${filas}</div>`;
+  }
+
+  // ---------- Todo el club ----------
+  function finde() {   // sábado y domingo de este fin de semana (o el próximo)
+    const d = new Date(); d.setHours(12, 0, 0, 0);
+    const dia = d.getDay();
+    d.setDate(d.getDate() + (dia === 0 ? -1 : 6 - dia));
+    return iso(d);
+  }
+  function vistaClub() {
+    const sab = finde(), dom = sumar(sab, 1), sabA = sumar(sab, -7), domA = sumar(sab, -6);
+    const de = (a, b) => {
+      const out = [];
+      datos.equipos.forEach(eq => eq.partidos.forEach(p => { if (p.fecha >= a && p.fecha <= b) out.push({ eq, p }); }));
+      return out.sort((x, y) => (x.p.fecha + (x.p.hora || "99")).localeCompare(y.p.fecha + (y.p.hora || "99")));
+    };
+    const fila = x => `<button type="button" class="p" data-equipo="${esc(x.eq.id)}">${filaPartido(x.eq, x.p, true)}</button>`;
+    const ahora = de(sab, dom), antes = de(sabA, domA).filter(x => x.p.res || x.p.anulado);
+    return `<div class="card"><div class="et"><span class="ico">⭐</span>Este fin de semana</div>
+        ${ahora.length ? ahora.map(fila).join("") : `<p class="vacio">No hay partidos del club este fin de semana.</p>`}</div>
+      <div class="card"><div class="et"><span class="ico">🏆</span>Resultados del finde pasado</div>
+        ${antes.length ? antes.map(fila).join("") : `<p class="vacio">No hay resultados del fin de semana pasado.</p>`}</div>`;
+  }
+
+  // ---------- Botones ----------
+  const urlEquipo = eq => location.origin + location.pathname + "#" + eq.id;
+  function textoPartido(eq, p) {
+    return `🏐 ${p.local} vs ${p.visitante}\n🗓️ ${largo(p.fecha)}${p.hora ? " · " + p.hora : " · hora por confirmar"}\n📍 ${p.campo || (p.casa ? "Local" : "Visitante")}` +
+      (p.campo ? "\n" + mapa(p.campo) : "") + `\n\nTodos los partidos de ${eq.nombre}: ${urlEquipo(eq)}`;
+  }
+  function compartir(eq) {
+    const p = proximo(eq); if (!p) return;
+    const texto = textoPartido(eq, p);
+    if (navigator.share) { navigator.share({ text: texto }).catch(() => {}); return; }
+    window.open("https://wa.me/?text=" + encodeURIComponent(texto), "_blank", "noopener");
+  }
+  function alCalendario(eq) {
+    const p = proximo(eq); if (!p) return;
+    const t = s => String(s || "").replace(/\\/g, "\\\\").replace(/;/g, "\\;").replace(/,/g, "\\,").replace(/\n/g, "\\n");
+    const f = p.fecha.replace(/-/g, "");
+    let ini, fin;
+    if (p.hora) {
+      const [h, m] = p.hora.split(":").map(Number), e = h * 60 + m + 120, d2 = n => String(n).padStart(2, "0");
+      ini = `DTSTART;TZID=Europe/Madrid:${f}T${d2(h)}${d2(m)}00`; fin = `DTEND;TZID=Europe/Madrid:${f}T${d2(Math.floor(e / 60) % 24)}${d2(e % 60)}00`;
+    } else { ini = `DTSTART;VALUE=DATE:${f}`; fin = `DTEND;VALUE=DATE:${sumar(p.fecha, 1).replace(/-/g, "")}`; }
+    const ics = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//Nou Volei Alzira//Partidos//ES", "BEGIN:VEVENT",
+      `UID:${f}-${eq.id}@nva-partidos`, "DTSTAMP:" + new Date().toISOString().replace(/[-:]/g, "").replace(/\.\d+Z$/, "Z"), ini, fin,
+      "SUMMARY:" + t(`🏐 ${p.local} - ${p.visitante}`), p.campo ? "LOCATION:" + t(p.campo) : "",
+      "DESCRIPTION:" + t((p.jornada ? "Jornada " + p.jornada : "") + (p.hora ? "" : "\nHora por confirmar")),
+      "END:VEVENT", "END:VCALENDAR"].filter(Boolean).join("\r\n");
+    const url = URL.createObjectURL(new Blob([ics], { type: "text/calendar" }));
+    const a = document.createElement("a");
+    a.href = url; a.download = `partido-${eq.id}-${p.fecha}.ics`;
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 4000);
+  }
+  function suscribir(eq) {   // calendario del equipo que se actualiza solo
+    const https = new URL("ics/" + eq.id + ".ics", location.href).href;
+    const webcal = https.replace(/^https?:/, "webcal:");
+    if (/android/i.test(navigator.userAgent)) window.open("https://calendar.google.com/calendar/render?cid=" + encodeURIComponent(webcal), "_blank", "noopener");
+    else location.href = webcal;
+  }
+
+  // ---------- Pintado ----------
+  function pintar() {
+    const eq = datos.equipos.find(e => e.id === sel);
+    document.getElementById("chips").innerHTML = `<button type="button" class="chip${eq ? "" : " on"}" data-equipo="">⭐ Todo el club</button>` +
+      datos.equipos.map(e => `<button type="button" class="chip${e === eq ? " on" : ""}" data-equipo="${esc(e.id)}">${esc(e.nombre)} · ${esc(e.categoria)}</button>`).join("");
+    const v = document.getElementById("vista");
+    if (!eq) { v.innerHTML = vistaClub(); return; }
+    v.innerHTML = `<div class="tabs" role="tablist">
+        ${[["partidos", "Partidos"], ["clasif", "Clasificación"], ["entrenos", "Entrenos"]].map(([k, t]) => `<button type="button" role="tab" class="tab${tab === k ? " on" : ""}" aria-selected="${tab === k}" data-tab="${k}">${t}</button>`).join("")}
+      </div>` + (tab === "clasif" ? vistaClasificacion(eq) : tab === "entrenos" ? vistaEntrenos(eq) : vistaPartidos(eq));
+  }
+  function elegir(id, arriba) {
+    sel = id; guardar(RECUERDA, id);
+    history.replaceState(null, "", id ? "#" + id : location.pathname);
+    pintar();
+    const chip = document.querySelector(".chip.on");
+    if (chip && chip.scrollIntoView) chip.scrollIntoView({ block: "nearest", inline: "center" });
+    if (arriba) window.scrollTo({ top: 0 });
+  }
+  document.addEventListener("click", e => {
+    const b = e.target.closest("[data-equipo],[data-tab],[data-accion],#suscribir");
+    if (!b) return;
+    const eq = datos && datos.equipos.find(x => x.id === sel);
+    if (b.id === "suscribir") { e.preventDefault(); if (eq) suscribir(eq); return; }
+    if (b.dataset.tab) { tab = b.dataset.tab; pintar(); return; }
+    if (b.dataset.accion === "compartir" && eq) return compartir(eq);
+    if (b.dataset.accion === "calendario" && eq) return alCalendario(eq);
+    if (b.hasAttribute("data-equipo")) { tab = "partidos"; elegir(b.dataset.equipo, b.classList.contains("p")); }
+  });
+  window.addEventListener("hashchange", () => { const id = location.hash.slice(1); if (id !== sel && datos) { tab = "partidos"; elegir(datos.equipos.some(e => e.id === id) ? id : ""); } });
+
+  fetch("datos.json", { cache: "no-cache" }).then(r => { if (!r.ok) throw new Error(r.status); return r.json(); }).then(d => {
+    datos = d;
+    const pedido = location.hash.slice(1), recordado = leer(RECUERDA);
+    sel = d.equipos.some(e => e.id === pedido) ? pedido : d.equipos.some(e => e.id === recordado) ? recordado : "";
+    pintar();
+    const a = new Date(d.actualizado);
+    const cuando = a.toLocaleDateString("es-ES", { weekday: "long", day: "numeric", month: "long" }) + " a las " + a.toLocaleTimeString("es-ES", { hour: "2-digit", minute: "2-digit" });
+    document.getElementById("pie").innerHTML = `Actualizado el ${esc(cuando)}<br>Club Nou Vòlei Alzira`;
+  }).catch(() => {
+    document.getElementById("vista").innerHTML = `<p class="vacio">No se han podido cargar los partidos. Inténtalo de nuevo en un rato.</p>`;
+  });
+})();
+</script>
+</body>
+</html>

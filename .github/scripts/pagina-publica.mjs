@@ -1,0 +1,308 @@
+// =====================================================================
+//  PÁGINA PÚBLICA DE PARTIDOS (partidos/)
+//  Genera partidos/datos.json, los escudos y un calendario .ics por equipo
+//  a partir de los datos del club en Supabase. Lo ejecuta la tarea
+//  automática .github/workflows/pagina-publica.yml y el resultado se
+//  publica con GitHub Pages: las familias lo ven sin usuario ni contraseña
+//  y sin gastar nada de Supabase.
+//
+//  SOLO se copia lo que ya es público en la federación o en el club:
+//    · equipos (nombre y categoría), rivales, fechas, horas, pabellones,
+//      resultados y sets (CalendarioPartidos.json)
+//    · clasificación (PDF de la federación, Calendarios/<equipo>.pdf)
+//    · horario de entrenamientos: día, hora y lugar (Horarios.json)
+//    · entrenamientos y partidos anulados con su motivo, SIN quién lo anuló
+//      (Historial/anulaciones.json)
+//    · escudos (Escudos/escudos.json y sus imágenes)
+//  Nunca: jugadoras, entrenadores, delegados, correos ni usuarios.
+//
+//  Uso:
+//    SUPABASE_URL=… SUPABASE_SERVICE_ROLE_KEY=… node .github/scripts/pagina-publica.mjs
+//    node .github/scripts/pagina-publica.mjs --local <carpeta>   (pruebas: lee <carpeta>/<ruta>)
+// =====================================================================
+import fs from "node:fs";
+import path from "node:path";
+import vm from "node:vm";
+import crypto from "node:crypto";
+
+const RAIZ = process.cwd();
+const SALIDA = path.join(RAIZ, "partidos");
+const BUCKET = "privado";
+const URL_SB = (process.env.SUPABASE_URL || "https://avsovxrohruariydaned.supabase.co").replace(/\/$/, "");
+const CLAVE = process.env.SUPABASE_SERVICE_ROLE_KEY || "";
+const iLocal = process.argv.indexOf("--local");
+const LOCAL = iLocal !== -1 ? path.resolve(process.argv[iLocal + 1] || ".") : "";
+const ZONA = "Europe/Madrid";
+
+if (!LOCAL && !CLAVE) {
+  console.error("Falta el secreto SUPABASE_SERVICE_ROLE_KEY (GitHub › Settings › Secrets and variables › Actions).");
+  process.exit(1);
+}
+
+// Código compartido con la app y las funciones de Supabase (lectura de los PDF de la federación)
+for (const f of ["lectura-calendarios.js", "pdf-resultados.js"]) {
+  vm.runInThisContext(fs.readFileSync(path.join(RAIZ, "supabase/functions/_shared", f), "utf8"), { filename: f });
+}
+const L = globalThis.nvaCalLectura;
+const R = globalThis.nvaPdfResultados;
+
+// ---------- Lectura de datos ----------
+const cabeceras = () => ({ apikey: CLAVE, Authorization: `Bearer ${CLAVE}` });
+async function leerTexto(ruta) {
+  if (LOCAL) { const f = path.join(LOCAL, ruta); return fs.existsSync(f) ? fs.readFileSync(f, "utf8") : null; }
+  const r = await fetch(`${URL_SB}/rest/v1/archivos?select=contenido&ruta=eq.${encodeURIComponent(ruta)}`, { headers: cabeceras() });
+  if (!r.ok) throw new Error(`Supabase (${ruta}): ${r.status} ${await r.text()}`);
+  const filas = await r.json();
+  return filas.length ? filas[0].contenido : null;
+}
+async function leerJson(ruta, defecto) {
+  const t = await leerTexto(ruta);
+  if (!t) return defecto;
+  try { return JSON.parse(t); } catch (e) { console.warn(`${ruta}: JSON no válido`); return defecto; }
+}
+async function leerBinario(ruta) {
+  if (LOCAL) { const f = path.join(LOCAL, ruta); return fs.existsSync(f) ? new Uint8Array(fs.readFileSync(f)) : null; }
+  const r = await fetch(`${URL_SB}/storage/v1/object/${BUCKET}/${ruta.split("/").map(encodeURIComponent).join("/")}`, { headers: cabeceras() });
+  if (!r.ok) return null;
+  return new Uint8Array(await r.arrayBuffer());
+}
+
+// ---------- Utilidades ----------
+const getTeamKey = t => (typeof t === "string" ? t : `${t.name} (${t.category})`);
+const sinAcentos = t => String(t || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toUpperCase();
+const slug = t => sinAcentos(t).toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "equipo";
+const apos = t => String(t || "").replace(/([A-Za-zÀ-ÿ]),(?=[A-Za-zÀ-ÿ])/g, "$1'");
+const jornadaDe = m => String(m.jornada || (((m.raw || "").match(/^\s*(\d{1,2})\s+\d{1,2}[\/\-.]\d{1,2}[\/\-.]\d{2,4}/) || [])[1] || ""));
+const campoDe = m => apos(m.venue || "").trim();
+const conHora = m => !!m.time && m.time !== "00:00";
+const descansa = m => /DESCANS/i.test(m.rival || "") || /\bDESCANSA\b/i.test(m.raw || "");
+const hoyMadrid = () => new Date().toLocaleDateString("sv-SE", { timeZone: ZONA });
+const sumarDias = (iso, n) => { const d = new Date(iso + "T12:00:00Z"); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
+// Nombre de un club para mostrarlo (como las Stories): «Nou Vòlei Alzira» -> «NVA»
+const limpiarClub = n => apos(n).replace(/nou\s+v[oò]le[iy]\s+alzira/gi, "NVA").replace(/\s+/g, " ").trim();
+
+// Buscar el escudo de un rival: mismo criterio que historia-semana.js (similitud de nombres)
+const IGNORAR = new Set(["CV", "CD", "CB", "CLUB", "DE", "DEL", "LA", "EL", "LES", "ELS", "VOLEI", "VOLEY", "VOLEIBOL", "VOLEYBOL", "C", "V"]);
+function tokens(t) {
+  const s = sinAcentos(t).replace(/NOU\s+VOLE[IY]\s+ALZIRA/g, "NVA").replace(/\bNVA\s+ALZIRA\b/g, "NVA");
+  return s.replace(/[^A-Z0-9]+/g, " ").trim().split(" ").filter(w => w && !IGNORAR.has(w));
+}
+function distancia(a, b) {
+  if (a === b) return 0;
+  let prev = Array.from({ length: b.length + 1 }, (_, i) => i);
+  for (let i = 1; i <= a.length; i++) {
+    const cur = [i];
+    for (let j = 1; j <= b.length; j++) cur[j] = Math.min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+    prev = cur;
+  }
+  return prev[b.length];
+}
+function similitud(a, b) {
+  const ta = tokens(a), tb = tokens(b);
+  if (!ta.length || !tb.length) return 0;
+  if (ta.join(" ") === tb.join(" ")) return 1;
+  const sueltos = x => x.filter(w => w.length === 1 || /^\d+$/.test(w)).sort().join(",");
+  if (sueltos(ta) !== sueltos(tb)) return 0;
+  const ca = ta.join(""), cb = tb.join("");
+  const sc = 1 - distancia(ca, cb) / Math.max(ca.length, cb.length);
+  if (sc >= 0.88) return sc;
+  const [peq, gran] = ta.length <= tb.length ? [ta, tb] : [tb, ta];
+  let ok = 0;
+  peq.forEach(w => { if (gran.some(g => g === w || (w.length >= 5 && g.length >= 5 && distancia(w, g) <= 1))) ok++; });
+  if (ok === peq.length && peq.length >= 2) return 0.85;
+  const ratio = ok / gran.length;
+  return ratio >= 0.8 ? ratio : 0;
+}
+const catBase = c => sinAcentos(c).split(/\s+/)[0] || "";
+function buscarFicha(lista, nombre, categoria) {
+  const base = catBase(categoria);
+  let mejor = null, valor = 0;
+  lista.forEach(f => {
+    let v = similitud(nombre, f.equipo);
+    if (v < 0.8) return;
+    if (base && catBase(f.categoria) === base) v += 0.5;
+    if (v > valor) { mejor = f; valor = v; }
+  });
+  return mejor;
+}
+
+// ---------- Escudos: se copian a partidos/escudos/ solo los que se usan ----------
+const escudosUsados = new Map();   // ruta en Supabase -> nombre del archivo publicado
+async function escudo(ruta) {
+  if (!ruta) return "";
+  if (escudosUsados.has(ruta)) return escudosUsados.get(ruta);
+  const datos = await leerBinario(ruta);
+  let nombre = "";
+  if (datos && datos.length) {
+    const ext = (path.extname(ruta) || ".png").toLowerCase();
+    nombre = "escudos/" + slug(path.basename(ruta, ext)) + "-" + crypto.createHash("sha1").update(datos).digest("hex").slice(0, 8) + ext;
+    fs.mkdirSync(path.join(SALIDA, "escudos"), { recursive: true });
+    fs.writeFileSync(path.join(SALIDA, nombre), datos);
+  }
+  escudosUsados.set(ruta, nombre);
+  return nombre;
+}
+
+// ---------- Clasificación (PDF de la federación) ----------
+let getDocumentProxy = null;
+async function clasificacion(key, fed, team) {
+  const pdf = await leerBinario(`Calendarios/${L.sanitizeFileName(key)}.pdf`);
+  if (!pdf) return null;
+  if (!getDocumentProxy) ({ getDocumentProxy } = await import("unpdf"));
+  const lineas = (await L.pdfLines(await getDocumentProxy(pdf))).map(l => l.text.trim());
+  const d = R.analizar(lineas);
+  const filas = d.clasificacion.filter(f => f.nombre !== "DESCANSA");
+  if (!filas.length) return null;
+  const propio = R.equipoPropio(key, filas.map(f => f.nombre), fed, team);
+  return {
+    liga: d.titulo || "", fecha: d.impreso || "",
+    filas: filas.map(f => ({ pos: f.pos, nombre: f.nombre, pj: f.pj, pg: f.pg, pp: f.pp, pts: f.pts, propio: f.nombre === propio || undefined }))
+  };
+}
+
+// ---------- Calendario .ics de cada equipo (para suscribirse) ----------
+const icsTxt = s => String(s || "").replace(/\\/g, "\\\\").replace(/;/g, "\\;").replace(/,/g, "\\,").replace(/\n/g, "\\n");
+const plegar = l => { const out = []; while (l.length > 74) { out.push(l.slice(0, 74)); l = " " + l.slice(74); } out.push(l); return out.join("\r\n"); };
+function ics(eq) {
+  const ahora = new Date().toISOString().replace(/[-:]/g, "").replace(/\.\d+Z$/, "Z");
+  const lineas = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//Nou Volei Alzira//Partidos//ES", "CALSCALE:GREGORIAN", "METHOD:PUBLISH",
+    "X-WR-CALNAME:" + icsTxt(`${eq.nombre} · ${eq.categoria}`), "X-WR-TIMEZONE:Europe/Madrid", "REFRESH-INTERVAL;VALUE=DURATION:PT6H", "X-PUBLISHED-TTL:PT6H",
+    "BEGIN:VTIMEZONE", "TZID:Europe/Madrid",
+    "BEGIN:DAYLIGHT", "TZOFFSETFROM:+0100", "TZOFFSETTO:+0200", "TZNAME:CEST", "DTSTART:19700329T020000", "RRULE:FREQ=YEARLY;BYMONTH=3;BYDAY=-1SU", "END:DAYLIGHT",
+    "BEGIN:STANDARD", "TZOFFSETFROM:+0200", "TZOFFSETTO:+0100", "TZNAME:CET", "DTSTART:19701025T030000", "RRULE:FREQ=YEARLY;BYMONTH=10;BYDAY=-1SU", "END:STANDARD",
+    "END:VTIMEZONE"];
+  eq.partidos.forEach(p => {
+    const f = p.fecha.replace(/-/g, "");
+    const titulo = (p.anulado ? "ANULADO · " : "") + `${p.local} - ${p.visitante}` + (p.res ? ` (${p.res.l}-${p.res.v})` : "");
+    lineas.push("BEGIN:VEVENT", "UID:" + crypto.createHash("sha1").update(eq.id + "|" + p.fecha + "|" + p.rival).digest("hex") + "@nva-partidos", "DTSTAMP:" + ahora);
+    if (p.hora) {
+      const [h, m] = p.hora.split(":").map(Number), fin = h * 60 + m + 120;
+      lineas.push(`DTSTART;TZID=Europe/Madrid:${f}T${String(h).padStart(2, "0")}${String(m).padStart(2, "0")}00`,
+        `DTEND;TZID=Europe/Madrid:${f}T${String(Math.floor(fin / 60) % 24).padStart(2, "0")}${String(fin % 60).padStart(2, "0")}00`);
+    } else lineas.push(`DTSTART;VALUE=DATE:${f}`, `DTEND;VALUE=DATE:${sumarDias(p.fecha, 1).replace(/-/g, "")}`);
+    lineas.push("SUMMARY:" + icsTxt("🏐 " + titulo));
+    if (p.campo) lineas.push("LOCATION:" + icsTxt(p.campo));
+    lineas.push("DESCRIPTION:" + icsTxt([p.jornada ? "Jornada " + p.jornada : "", p.hora ? "" : "Hora por confirmar", p.anulado ? "Anulado: " + p.anulado : ""].filter(Boolean).join("\n")));
+    if (p.anulado) lineas.push("STATUS:CANCELLED");
+    lineas.push("END:VEVENT");
+  });
+  lineas.push("END:VCALENDAR");
+  return lineas.map(plegar).join("\r\n") + "\r\n";
+}
+
+// ---------- Principal ----------
+async function main() {
+  const config = await leerJson("configuracion.json", {});
+  const cp = await leerJson("CalendarioPartidos.json", { teams: {} });
+  const hz = await leerJson("Horarios.json", {});
+  const anul = await leerJson("Historial/anulaciones.json", {});
+  const esc = await leerJson("Escudos/escudos.json", {});
+  const hoy = hoyMadrid();
+
+  // Equipos del club en el orden de la app (sin repetidos)
+  const vistos = new Map();
+  (config.teams || []).forEach(t => { const k = getTeamKey(t); if (k && !vistos.has(k)) vistos.set(k, t); });
+  Object.keys(cp.teams || {}).forEach(k => { if (!vistos.has(k)) vistos.set(k, { name: k.replace(/\s*\(.*\)\s*$/, ""), category: (k.match(/\(([^)]*)\)\s*$/) || [])[1] || "" }); });
+
+  // Escudos de otros clubes
+  const otros = [];
+  (esc.clubes || []).forEach(c => {
+    otros.push({ equipo: String(c.nombre || "").trim(), categoria: "", escudo: c.escudo || "" });
+    (c.equipos || []).forEach(e => otros.push({ equipo: String(e.nombre || "").trim(), categoria: String(e.categoria || "").trim(), escudo: c.escudo || "" }));
+  });
+  const clubNva = Object.keys(esc.club || {}).map(k => ({ key: k, equipo: String((esc.club[k] || {}).nombre || k.replace(/\s*\(.*\)\s*$/, "")).trim(), categoria: String((esc.club[k] || {}).categoria || ""), escudo: (esc.club[k] || {}).escudo || "" }));
+
+  // Pistas de entrenamiento
+  const pistas = {};
+  (hz.venues || []).forEach(v => (v.courts || []).forEach(c => { pistas[c.id] = String(v.name || "").trim() + ((v.courts || []).length > 1 && c.name ? " · " + String(c.name).trim() : ""); }));
+
+  const anulEntrenos = anul.entrenos || {}, anulDias = anul.dias || {}, anulPartidos = anul.partidos || {};
+  const desde = sumarDias(hoy, -14), hasta = sumarDias(hoy, 70);
+
+  // Datos publicados la vez anterior: si un PDF no se puede leer, se mantiene su clasificación
+  const archivo = path.join(SALIDA, "datos.json");
+  let anterior = null;
+  try { anterior = JSON.parse(fs.readFileSync(archivo, "utf8")); } catch (e) {}
+
+  const equipos = [];
+  const ids = new Set();
+  for (const [key, team] of vistos) {
+    const fichaNva = clubNva.find(f => f.key === key);
+    const nombre = (fichaNva && fichaNva.equipo) || team.name || key;
+    const categoria = String(team.category || (fichaNva && fichaNva.categoria) || "").trim();
+    let id = slug(`${nombre} ${categoria}`);
+    while (ids.has(id)) id += "-2";
+    ids.add(id);
+
+    // Partidos (como la Página de delegados)
+    const datosCp = (cp.teams || {})[key] || {};
+    const partidos = [];
+    for (const m of (datosCp.matches || [])) {
+      if (!m.date || descansa(m)) continue;
+      const mk = L.moveKey(key, m);
+      const casa = cp.homeOv && mk in cp.homeOv ? !!cp.homeOv[mk] : m.home !== false;
+      const rival = limpiarClub(m.rival || "?");
+      const res = L.parseResult(m.raw);
+      const a = anulPartidos[`${key}|${m.date}|${m.rival || ""}`];
+      const fr = buscarFicha(otros, rival, categoria) || buscarFicha(clubNva.filter(f => f.key !== key), rival, categoria);
+      partidos.push({
+        jornada: jornadaDe(m), fecha: m.date, hora: conHora(m) ? m.time : "",
+        local: casa ? nombre : rival, visitante: casa ? rival : nombre, casa, rival,
+        res: res ? { l: res.setsL, v: res.setsV } : null,
+        sets: res && res.sets && res.sets.length ? res.sets.map(s => `${s.local}-${s.visitante}`) : [],
+        campo: campoDe(m),
+        anulado: a ? (a.motivo || "Sin motivo") : "",
+        escudoRival: fr ? await escudo(fr.escudo) : ""
+      });
+    }
+    partidos.sort((x, y) => (parseInt(x.jornada, 10) || 999) - (parseInt(y.jornada, 10) || 999) || (x.fecha + x.hora).localeCompare(y.fecha + y.hora));
+
+    // Entrenamientos (lunes a viernes) y los anulados de las próximas semanas
+    const entrenos = ((hz.trainings || {})[key] || [])
+      .filter(t => pistas[t.courtId] && Number(t.day) >= 1 && Number(t.day) <= 5 && t.start && t.end)
+      .map(t => ({ dia: Number(t.day), ini: t.start, fin: t.end, lugar: pistas[t.courtId] }))
+      .sort((a, b) => a.dia - b.dia || a.ini.localeCompare(b.ini));
+    const anulados = {};
+    Object.keys(anulDias).forEach(f => { if (f >= desde && f <= hasta) anulados[f] = (anulDias[f] || {}).motivo || "Sin motivo"; });
+    Object.keys(anulEntrenos).forEach(k => {
+      const i = k.lastIndexOf("|"), eqK = k.slice(0, i), f = k.slice(i + 1);
+      if (eqK === key && f >= desde && f <= hasta) anulados[f] = (anulEntrenos[k] || {}).motivo || "Sin motivo";
+    });
+
+    let clasif = null;
+    try { clasif = await clasificacion(key, datosCp.fedName, team); }
+    catch (e) {
+      console.warn(`${key}: no se pudo leer la clasificación (${e.message})`);
+      const viejo = anterior && (anterior.equipos || []).find(x => x.id === id);
+      clasif = (viejo && viejo.clasificacion) || null;
+    }
+
+    if (!partidos.length && !entrenos.length && !clasif) continue;   // equipo sin nada que enseñar
+    equipos.push({
+      id, nombre, categoria,
+      escudo: fichaNva ? await escudo(fichaNva.escudo) : "",
+      partidos, clasificacion: clasif, entrenos, anulados
+    });
+  }
+
+  // Lo que cambia en cada ejecución (la hora) no fuerza una publicación nueva
+  const contenido = { equipos };
+  const huella = crypto.createHash("sha1").update(JSON.stringify(contenido)).digest("hex");
+  fs.mkdirSync(path.join(SALIDA, "ics"), { recursive: true });
+  if (anterior && anterior.huella === huella) { console.log("Sin cambios en los datos."); }
+  else {
+    fs.writeFileSync(archivo, JSON.stringify({ actualizado: new Date().toISOString(), huella, ...contenido }));
+    console.log(`datos.json: ${equipos.length} equipos, ${equipos.reduce((n, e) => n + e.partidos.length, 0)} partidos.`);
+  }
+  // Calendarios .ics y limpieza de escudos y calendarios que ya no se usan
+  const icsUsados = new Set();
+  equipos.forEach(e => { const n = e.id + ".ics"; icsUsados.add(n); const f = path.join(SALIDA, "ics", n); const t = ics(e);
+    const viejo = fs.existsSync(f) ? fs.readFileSync(f, "utf8").replace(/DTSTAMP:\S+/g, "") : "";
+    if (viejo !== t.replace(/DTSTAMP:\S+/g, "")) fs.writeFileSync(f, t); });
+  for (const n of fs.readdirSync(path.join(SALIDA, "ics"))) if (!icsUsados.has(n)) fs.unlinkSync(path.join(SALIDA, "ics", n));
+  const escUsados = new Set([...escudosUsados.values()].filter(Boolean).map(n => path.basename(n)));
+  const dirEsc = path.join(SALIDA, "escudos");
+  if (fs.existsSync(dirEsc)) for (const n of fs.readdirSync(dirEsc)) if (!escUsados.has(n)) fs.unlinkSync(path.join(dirEsc, n));
+}
+
+main().catch(e => { console.error(e); process.exit(1); });

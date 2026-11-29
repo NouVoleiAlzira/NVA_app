@@ -19,6 +19,8 @@
   "use strict";
 
   const CFG = window.NVA_SUPABASE || {};
+  // Clave pública: la nueva (sb_publishable_…) si está; si no, la anon antigua
+  const CLAVE = CFG.publishableKey || CFG.anonKey || "";
   const BUCKET = "privado";
   const TEXTO = /\.(json|txt|md|csv)$/i;
   const MAX_INLINE = 1024 * 1024; // como GitHub: >1 MB no viene el contenido en la respuesta
@@ -538,7 +540,7 @@
     }
     const logo = `<img src="LOGO-NVA.png" alt="">`;
     if (modo === "config") {
-      el.innerHTML = `<div class="caja">${logo}<h1>Falta configurar Supabase</h1><p>Rellena la URL y la anon key en <b>supabase-config.js</b>.</p></div>`;
+      el.innerHTML = `<div class="caja">${logo}<h1>Falta configurar Supabase</h1><p>Rellena la URL y la clave pública en <b>supabase-config.js</b>.</p></div>`;
       return;
     }
     if (modo === "clave") {
@@ -1246,7 +1248,7 @@
     estilo.textContent = CSS;
     document.head.appendChild(estilo);
 
-    if (!CFG.url || !CFG.anonKey || !window.supabase) { pintarLogin("config"); return; }
+    if (!CFG.url || !CLAVE || !window.supabase) { pintarLogin("config"); return; }
 
     // Opciones: ya no hay contraseña de propietario, decide el rol
     window.promptOwnerPassword = function () {
@@ -1268,8 +1270,8 @@
   try {
     if (localStorage.getItem(SALIENDO)) { borrarSesionGuardada(); localStorage.removeItem(SALIENDO); }
   } catch (e) {}
-  if (CFG.url && CFG.anonKey && window.supabase) {
-    sb = window.supabase.createClient(CFG.url, CFG.anonKey, {
+  if (CFG.url && CLAVE && window.supabase) {
+    sb = window.supabase.createClient(CFG.url, CLAVE, {
       auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true, storageKey: "NVA_SUPABASE_AUTH" }
     });
   }

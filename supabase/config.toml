@@ -1,0 +1,14 @@
+# Configuración que lee «supabase functions deploy».
+# (Solo se usa para desplegar las funciones; la base de datos se cambia a mano
+# en el SQL Editor con los archivos de migrations/.)
+project_id = "avsovxrohruariydaned"
+
+# Estas dos las llama pg_cron cada hora. No necesitan clave de Supabase en la
+# puerta: comprueban ellas mismas la cabecera «x-clave-tarea» (tabla
+# tareas_clave) o, en «Actualizar ahora», la sesión del usuario. Así las tareas
+# programadas no dependen de la clave anon antigua, que Supabase retira en 2027.
+[functions.actualizar-calendarios]
+verify_jwt = false
+
+[functions.actualizar-drive]
+verify_jwt = false

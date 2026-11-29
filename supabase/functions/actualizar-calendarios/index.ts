@@ -20,6 +20,7 @@
 //   · ella misma ({ leer }) para leer cada PDF en una llamada aparte: Supabase
 //     da 2 s de CPU por llamada y leer todos los PDF en una sola no cabría.
 import { createClient } from "npm:@supabase/supabase-js@2.45.4";
+import { CLAVE_PUBLICA, CLAVE_SECRETA, cabecerasPublicas } from "../_shared/claves.ts";
 import { getDocumentProxy } from "npm:unpdf@1.4.0";
 import "../_shared/lectura-calendarios.js";
 import { bajarPdf, idenValido, motivoFallo, pausa, rutaPdf } from "../_shared/federacion.ts";
@@ -49,8 +50,7 @@ function respuesta(status: number, body: unknown) {
 }
 
 const URL_BASE = Deno.env.get("SUPABASE_URL")!;
-const ANON = Deno.env.get("SUPABASE_ANON_KEY")!;
-const admin = createClient(URL_BASE, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, { auth: { persistSession: false } });
+const admin = createClient(URL_BASE, CLAVE_SECRETA, { auth: { persistSession: false } });
 
 async function claveTarea(): Promise<string> {
   const { data } = await admin.from("tareas_clave").select("clave").eq("nombre", "actualizar-calendarios").maybeSingle();
@@ -98,7 +98,7 @@ async function leerAparte(pdf: Uint8Array, clave: string) {
   try {
     const r = await fetch(`${URL_BASE}/functions/v1/actualizar-calendarios`, {
       method: "POST",
-      headers: { Authorization: `Bearer ${ANON}`, "Content-Type": "application/json", "x-clave-tarea": clave },
+      headers: { ...cabecerasPublicas(), "Content-Type": "application/json", "x-clave-tarea": clave },
       body: JSON.stringify({ leer: aBase64(pdf) }),
       signal: AbortSignal.timeout(30000),
     });
@@ -237,7 +237,7 @@ Deno.serve(async (req) => {
 
     // «Actualizar ahora» desde la app
     if (cuerpo.ahora) {
-      const comoUsuario = createClient(URL_BASE, ANON, {
+      const comoUsuario = createClient(URL_BASE, CLAVE_PUBLICA, {
         global: { headers: { Authorization: req.headers.get("Authorization") ?? "" } },
       });
       const { data: usuario } = await comoUsuario.auth.getUser();

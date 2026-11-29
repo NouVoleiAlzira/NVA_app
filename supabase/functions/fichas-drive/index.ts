@@ -20,6 +20,7 @@
 // Autorizaciones/drive.json
 //   { "<equipo>": { id, actualizado, por } }
 import { createClient } from "npm:@supabase/supabase-js@2.45.4";
+import { CLAVE_PUBLICA } from "../_shared/claves.ts";
 import { ErrorDrive, llamarScript } from "../_shared/drive.ts";
 
 const CORS = {
@@ -72,7 +73,7 @@ Deno.serve(async (req) => {
   if (accion !== "subir" && accion !== "leer") return respuesta(400, { error: "Acción no válida" });
   if (typeof equipo !== "string" || !/^[^/\\]{1,100}$/.test(equipo)) return respuesta(400, { error: "Equipo no válido" });
 
-  const comoUsuario = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_ANON_KEY")!, {
+  const comoUsuario = createClient(Deno.env.get("SUPABASE_URL")!, CLAVE_PUBLICA, {
     global: { headers: { Authorization: req.headers.get("Authorization") ?? "" } },
   });
   const { data: usuario } = await comoUsuario.auth.getUser();

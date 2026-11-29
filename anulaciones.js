@@ -6,7 +6,7 @@
 // «Deselección equipos»: ventana para marcar equipos que no tienen que
 // registrar sus entrenamientos (salen con un icono amarillo y no generan aviso).
 // Al pulsar «Deselección entrenamientos» o «Deselección partidos» se pide el
-// motivo (MOTIVOS); se guarda con cada anulación y lo ven los delegados.
+// motivo (MOTIVOS); se guarda con cada anulación y sale en el calendario semanal.
 // Se guarda en GitHub (Historial/anulaciones.json) para todos; cada cambio
 // sale en el Historial de cambios con la opción de deshacerlo.
 (function () {
@@ -59,7 +59,6 @@
 
   function redibujar() {
     try { if (typeof renderWeekCalendar === "function") renderWeekCalendar(); } catch (e) {}
-    try { if (window.renderDelegados) window.renderDelegados(); } catch (e) {}
   }
 
   // ---------- GitHub ----------

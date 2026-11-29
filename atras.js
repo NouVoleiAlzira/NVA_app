@@ -22,7 +22,7 @@
   // Ventanas que cuentan como capa (si se ven)
   const VENTANAS = [
     ".nva-sel", ".nva-dlg", ".cp-modal", ".modal-backdrop.active",
-    ".dlg-visor", ".cp-tl-full",
+    ".cp-tl-full",
     'body > div[style*="position:fixed"]', 'body > div[style*="position: fixed"]'
   ].join(",");
   // Se están cerrando (animación de salida): ya no cuentan
@@ -32,7 +32,7 @@
 
   // Botones que cierran una ventana, por orden de preferencia
   const BOTONES_CERRAR = [
-    '.cp-tl-full-x, .dlg-visor-x, .btn-close-modal, .hist-cerrar, [data-cerrar], [aria-label="Cerrar"]',
+    '.cp-tl-full-x, .btn-close-modal, .hist-cerrar, [data-cerrar], [aria-label="Cerrar"]',
     '[data-e="no"], [data-n="no"], [data-s="cerrar"], [data-ig="cerrar"], [data-est="cancelar"], [data-mu="cancelar"]'
   ];
   const TEXTO_CERRAR = /^(✕|×|✖|✕ cancelar|cerrar|cancelar|volver|entendido|salir|terminar)$/i;
@@ -45,7 +45,7 @@
     return Array.from(document.querySelectorAll(VENTANAS)).filter(el => {
       if (el.matches(SALIENDO) || el.matches(NO_CAPA) || !visible(el)) return false;
       // Las capas genéricas (style en línea) solo si tapan la pantalla
-      if (!el.matches(".nva-sel, .nva-dlg, .cp-modal, .modal-backdrop, .dlg-visor, .cp-tl-full")) {
+      if (!el.matches(".nva-sel, .nva-dlg, .cp-modal, .modal-backdrop, .cp-tl-full")) {
         const r = el.getBoundingClientRect();
         if (r.width < vw * 0.9 || r.height < vh * 0.9) return false;
       }

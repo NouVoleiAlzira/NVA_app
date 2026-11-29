@@ -282,10 +282,6 @@
         if (ov) ov.classList.add("active");
       }
       await tareas;
-      try {
-        sessionStorage.setItem("nvaPaginaTrasRecarga",
-          html.classList.contains("modo-delegados") ? "delegados" : "principal");
-      } catch (e) { /* sin sessionStorage */ }
       location.reload();
     }
 

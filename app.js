@@ -3027,7 +3027,6 @@
     }
     await syncCoachesWithUsers();
     asignarSel.coach = null;
-    asignarSel.delegado = null;
     renderConfigTab1();
     renderConfigTab2Select();
     document.getElementById("modalOptions").classList.add("active");
@@ -3048,9 +3047,9 @@
     if (num === 6 && typeof escAbrir === "function") escAbrir();
   }
 
-  // Entrenador / delegado elegido en su lista para asignarle equipos (null = ninguno:
+  // Entrenador elegido en su lista para asignarle equipos (null = ninguno:
   // la sección «Asignar» queda vacía). Se toca la fila para elegirlo y otra vez para soltarlo.
-  const asignarSel = { coach: null, delegado: null };
+  const asignarSel = { coach: null };
 
   function filaAsignable(persona, tipo) {
     const sel = asignarSel[tipo] === persona.id;
@@ -3060,8 +3059,7 @@
 
   function elegirParaAsignar(tipo, id) {
     asignarSel[tipo] = asignarSel[tipo] === id ? null : id;
-    if (tipo === "coach") { renderCoachesConfigList(); renderCoachAssignments(); }
-    else renderDelegadosConfig();
+    renderCoachesConfigList(); renderCoachAssignments();
   }
 
   function renderCoachesConfigList() {
@@ -3091,55 +3089,6 @@
     });
 
     renderCoachAssignments();
-    renderDelegadosConfig();
-  }
-
-  // --- Delegados: usuarios con rol Delegado. Se les asignan uno o varios equipos
-  //     y en su página (delegados.js) solo ven esos equipos. ---
-  function renderDelegadosConfig() {
-    const lista = document.getElementById("configDelegadosList");
-    if (!lista) return;
-    const delegados = Array.isArray(appData.delegados) ? appData.delegados : [];
-    document.getElementById("delegadoCountBadge").innerText = delegados.length;
-    if (!delegados.some(d => d.id === asignarSel.delegado)) asignarSel.delegado = null;
-    const scroll = lista.scrollTop;
-    lista.innerHTML = delegados.length
-      ? delegados.map(d => filaAsignable(d, "delegado")).join("")
-      : `<p style="font-size:0.8rem; color:#64748b; margin:4px 0;">No hay delegados. Invítalos con el rol Delegado o da a su rol acceso a la página de delegados en «Usuarios y permisos».</p>`;
-    lista.scrollTop = scroll;
-    document.getElementById("grpDelegadoAssign").hidden = !delegados.length;
-    renderDelegadoAssignments();
-  }
-
-  function renderDelegadoAssignments() {
-    const container = document.getElementById("delegadoTeamsCheckboxes");
-    if (!container) return;
-    container.innerHTML = "";
-    const del = (appData.delegados || []).find(d => d.id === asignarSel.delegado);
-    pintarTituloAsignar("delegadoAssignTitle", "Delegado", del);
-    container.hidden = !del;
-    if (!del) return;
-    appData.teams.forEach(t => {
-      const key = getTeamKey(t);
-      const label = document.createElement("label");
-      label.style.cssText = "font-size:0.8rem; display:flex; align-items:center; gap:6px;";
-      const marcado = (del.teams || []).includes(key) || (del.teams || []).includes(t.name);
-      label.innerHTML = `<input type="checkbox" ${marcado ? "checked" : ""} onchange="toggleTeamDelegado(${Number(del.id)}, ${jsArg(key)})"> ${escapeHtml(t.name)} (${escapeHtml(t.category)})`;
-      container.appendChild(label);
-    });
-  }
-
-  function toggleTeamDelegado(id, teamKey) {
-    const del = (appData.delegados || []).find(d => d.id === id);
-    if (!del) return;
-    if (!del.teams) del.teams = [];
-    const teamObj = appData.teams.find(t => getTeamKey(t) === teamKey);
-    const simpleName = teamObj ? teamObj.name : teamKey;
-    if (del.teams.includes(teamKey) || del.teams.includes(simpleName)) del.teams = del.teams.filter(t => t !== teamKey && t !== simpleName);
-    else del.teams.push(teamKey);
-    saveDataAndSyncGitHub();
-    const lista = document.getElementById("configDelegadosList");
-    if (lista) { const scroll = lista.scrollTop; lista.innerHTML = appData.delegados.map(d => filaAsignable(d, "delegado")).join(""); lista.scrollTop = scroll; }
   }
 
   function pintarTituloAsignar(idTitulo, rol, persona) {
@@ -3157,22 +3106,10 @@
     try { users = window.nva && window.nva.entrenadores ? await window.nva.entrenadores() : null; } catch (e) {}
     if (!users) return;
     const norm = t => String(t || "").toLowerCase().replace(/\s+/g, " ").trim();
-    // Delegados: igual que los entrenadores, conservando los equipos de cada uno
-    let cambiaDelegados = false;
-    try {
-      const dUsers = window.nva && window.nva.delegados ? await window.nva.delegados() : null;
-      if (dUsers) {
-        const previos = Array.isArray(appData.delegados) ? appData.delegados : [];
-        const usadosD = new Set();
-        const delegados = dUsers.map((u, i) => {
-          const prev = previos.find(d => d.usuario === u.id && !usadosD.has(d))
-            || previos.find(d => !d.usuario && norm(d.name) === norm(u.nombre) && !usadosD.has(d));
-          if (prev) usadosD.add(prev);
-          return { id: prev ? prev.id : Date.now() + 1000 + i, name: u.nombre, email: u.email, usuario: u.id, teams: prev ? prev.teams || [] : [] };
-        });
-        if (JSON.stringify(delegados) !== JSON.stringify(previos)) { appData.delegados = delegados; cambiaDelegados = true; }
-      }
-    } catch (e) { console.warn("Delegados:", e); }
+    // La antigua página de delegados (quitada) guardaba aquí sus delegados y equipos:
+    // se borran de la configuración (llevaban nombres y correos)
+    const cambiaDelegados = "delegados" in appData;
+    if (cambiaDelegados) delete appData.delegados;
     const usados = new Set();
     const coaches = users.map((u, i) => {
       const prev = appData.coaches.find(c => c.usuario === u.id && !usados.has(c))
@@ -4844,8 +4781,6 @@
     const nOk = document.getElementById("wkCountV"), nMiss = document.getElementById("wkCountX");
     if (nOk) nOk.textContent = ok;
     if (nMiss) nMiss.textContent = miss;
-    // La página de delegados usa los mismos datos: se redibuja a la vez
-    if (typeof window.renderDelegados === "function") { try { window.renderDelegados(); } catch (e) { console.error(e); } }
   }
   function wkMove(delta) { wkOffset += delta; renderWeekCalendar(); }
 
@@ -5046,7 +4981,7 @@
   //  desplegadas.
   // =====================================================================
   const SECTIONS_KEY = "NVA_SECTIONS_STATE";
-  const SECTION_IDS = ["wk", "trainings", "tablon", "direccion", "instagram", "dlgcal"];
+  const SECTION_IDS = ["wk", "trainings", "tablon", "direccion", "instagram"];
 
   function loadSectionsState() {
     try { return JSON.parse(localStorage.getItem(SECTIONS_KEY)) || {}; } catch (e) { return {}; }
@@ -6348,16 +6283,12 @@
   // =====================================================================
   //  SECCIÓN 3: HORARIO SEMANAL (canvas A4 apaisado)
   // =====================================================================
-  // soloEquipos (opcional): claves de equipo a dibujar; entonces solo salen las
-  // pistas donde entrenan esos equipos (página de delegados)
-  function hzBuildModel(soloEquipos) {
+  function hzBuildModel() {
     const teamMap = hzTeamsMap();
     const sessions = [];
-    const filtro = Array.isArray(soloEquipos) ? new Set(soloEquipos) : null;
     Object.keys(hz.trainings).forEach(key => {
       const team = teamMap[key];
       if (!team) return;
-      if (filtro && !filtro.has(key)) return;
       (hz.trainings[key] || []).forEach(tr => {
         if (!hzCourtInfo(tr.courtId)) return;
         const s = hzT2M(tr.start), e = hzT2M(tr.end), day = Number(tr.day);
@@ -6371,7 +6302,7 @@
       hz.venues.forEach(v => v.courts.forEach(c => {
         const avail = hzAvail(c, d);
         const own = sessions.filter(x => x.day === d && x.courtId === c.id);
-        if (filtro ? own.length : (avail.length || own.length)) cols.push({ venue: v, court: c, avail, sessions: own });
+        if (avail.length || own.length) cols.push({ venue: v, court: c, avail, sessions: own });
       }));
       days.push({ day: d, cols });
     }
@@ -6384,33 +6315,6 @@
     const rangeStart = Math.floor(minS / 30) * 30;
     const rangeEnd = Math.max(Math.ceil(maxE / 30) * 30, rangeStart + 60);
     return { days, sessions, rangeStart, rangeEnd };
-  }
-
-  // Añade sábado y domingo al modelo con los partidos dados
-  // ({ day: 6|7, key, team, s, e, campo, rival, casa, anulado, motivo }): una columna por campo.
-  function hzAddFinde(model, partidos) {
-    [6, 7].forEach(day => {
-      const del = partidos.filter(p => p.day === day).sort((a, b) => a.s - b.s);
-      const cols = [];
-      del.forEach(p => {
-        const nombre = p.campo || "Campo por confirmar";
-        let c = cols.find(x => x.venue.name === nombre);
-        if (!c) {
-          c = { venue: { id: "finde-" + day + "-" + nombre, name: nombre, courts: [{}] }, court: { name: "" }, avail: [], sessions: [], partidos: [], finde: true };
-          cols.push(c);
-        }
-        c.partidos.push(p);
-      });
-      model.days.push({ day, cols, finde: true });
-    });
-    if (!partidos.length) return;
-    let minS = model.sessions.length ? model.rangeStart : Infinity, maxE = model.sessions.length ? model.rangeEnd : -Infinity;
-    partidos.forEach(p => { minS = Math.min(minS, p.s); maxE = Math.max(maxE, p.e); });
-    if (!model.sessions.length && model.days.some(d => !d.finde && d.cols.length)) {
-      minS = Math.min(minS, model.rangeStart); maxE = Math.max(maxE, model.rangeEnd);
-    }
-    model.rangeStart = Math.floor(minS / 30) * 30;
-    model.rangeEnd = Math.max(Math.ceil(maxE / 30) * 30, model.rangeStart + 60);
   }
 
   // Geometría de cada sesión de una columna: si hay solape con otra sesión de la
@@ -6500,9 +6404,8 @@
     const W = Math.max(2970, Math.round(opts.W || 0)), H = 2100, M = 70;
     canvas.width = W; canvas.height = H;
     const ctx = canvas.getContext("2d");
-    const model = hzBuildModel(opts.soloEquipos);
-    if (Array.isArray(opts.finde)) hzAddFinde(model, opts.finde);
-    const nombresDia = HZ_DAYS.concat(["Sábado", "Domingo"]);
+    const model = hzBuildModel();
+    const nombresDia = HZ_DAYS;
 
     // Fondo: gradiente de azules
     const bg = ctx.createLinearGradient(0, 0, W, H);
@@ -6560,7 +6463,7 @@
       if (opts.diaAnulado && opts.diaAnulado(di + 1)) wkStripes(ctx, [[x0, tableY], [x0 + w, tableY], [x0 + w, tableY + hDay], [x0, tableY + hDay]]);
       if (!d.cols.length) {
         cell(x0, tableY + hDay, w, hVen + hCrt, "#cfcfcf");
-        cellText(d.finde ? "SIN PARTIDOS" : "SIN PISTA", x0, tableY + hDay, w, hVen + hCrt, 26, 700);
+        cellText("SIN PISTA", x0, tableY + hDay, w, hVen + hCrt, 26, 700);
         hzHatch(ctx, x0, bodyY, w, tableH - headH);
       } else {
         let k = 0;
@@ -6589,7 +6492,6 @@
     ci = 0;
     model.days.forEach((d, di) => {
       d.cols.forEach((c, q) => {
-        if (c.finde) return;   // sábado y domingo: solo partidos, sin disponibilidad de pista
         const x = xOfCol(ci + q);
         let cursor = model.rangeStart;
         const gray = (a, b) => {
@@ -6673,42 +6575,6 @@
               ctx.fillText(markCh, bx, by + mr * 0.06);
             }
           }
-        });
-      });
-      ci += colsPerDay[di];
-    });
-
-    // Partidos del fin de semana (solo si se piden, p. ej. la página de delegados)
-    ci = 0;
-    model.days.forEach((d, di) => {
-      d.cols.forEach((c, q) => {
-        if (!c.finde) return;
-        const cx0 = xOfCol(ci + q);
-        // Partidos solapados en el mismo campo: se reparte el ancho de la columna
-        const carriles = [];
-        const L = c.partidos.slice().sort((a, b) => a.s - b.s);
-        L.forEach(p => {
-          let i = carriles.findIndex(fin => fin <= p.s);
-          if (i === -1) { i = carriles.length; carriles.push(0); }
-          carriles[i] = p.e; p.carril = i;
-        });
-        const lw = colW / Math.max(1, carriles.length);
-        L.forEach(p => {
-          const x0 = cx0 + p.carril * lw, x1 = x0 + lw, y0 = yOf(p.s), y1 = yOf(p.e);
-          const pts = [[x0, y0], [x1, y0], [x1, y1], [x0, y1]];
-          ctx.fillStyle = hz.teamColors[p.key] || "#dddddd"; ctx.fillRect(x0, y0, lw, y1 - y0);
-          ctx.strokeStyle = "#000"; ctx.lineWidth = 2; ctx.strokeRect(x0, y0, lw, y1 - y0);
-          if (p.anulado) wkStripes(ctx, pts);
-          if (opts.hits) opts.hits.push({ pts, key: p.key, day: p.day, partido: p });
-          const parts = [];
-          const lp = p.team ? hzLabelParts(p.team, p.key) : { cat: p.key, suf: "" };
-          if (lp.cat) parts.push({ text: lp.cat, mult: 1, weight: 800 });
-          if (lp.suf) parts.push({ text: lp.suf, mult: 1.3, weight: 800 });
-          if (p.rival) parts.push({ text: "vs " + p.rival, mult: 0.62, weight: 700 });
-          parts.push({ text: `(${hzM2T(p.s)}${p.casa === true ? " · Local" : p.casa === false ? " · Visitante" : ""})`, mult: 0.62, weight: 700 });
-          if (p.anulado && p.motivo) parts.push({ text: p.motivo, mult: 0.6, weight: 800 });
-          const fit = hzFitText(ctx, parts, lw - 16, y1 - y0 - 8, 44, 10);
-          hzDrawLines(ctx, fit, (x0 + x1) / 2, y0 + 4, y1 - y0 - 8);
         });
       });
       ci += colsPerDay[di];

@@ -263,7 +263,7 @@ async function main() {
     while (ids.has(id)) id += "-2";
     ids.add(id);
 
-    // Partidos (como la Página de delegados)
+    // Partidos
     const datosCp = (cp.teams || {})[key] || {};
     const partidos = [];
     for (const m of (datosCp.matches || [])) {

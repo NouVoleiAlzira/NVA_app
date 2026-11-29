@@ -64,25 +64,11 @@
     "instagram.eventos": ["#igSubHead_eventos", "#igSub_eventos"],
     "opciones.entrenadores": [".tab-btn[onclick=\"switchTab(1)\"]", "#tabContent1"],
     "opciones.equipos": [".tab-btn[onclick=\"switchTab(2)\"]", "#tabContent2"],
-    "opciones.escudos": [".tab-btn[onclick=\"switchTab(6)\"]", "#tabContent6"],
-    // Página de delegados: sus bloques (la página en sí la decide nvaPaginas)
-    "delegados.calendario": ["#secHead_dlgcal", "#secBody_dlgcal"],
-    "delegados.partidos": ["#secHead_dlgpar", "#secBody_dlgpar"],
-    "delegados.clasificacion": ["#secHead_dlgcla", "#secBody_dlgcla"],
-    "delegados.cuadrante": ["#secHead_dlgcua", "#secBody_dlgcua"]
+    "opciones.escudos": [".tab-btn[onclick=\"switchTab(6)\"]", "#tabContent6"]
   };
-  // Secciones de la página principal (si el rol no ve ninguna, entra directo en la de delegados)
-  const MENUS_PRINCIPAL = ["inicio", "informes", "tablon", "otros", "calendario", "direccion", "instagram"];
-  // Al abrir la app, antes de comprobar la sesión, se usa la página que tocaba la
-  // última vez (permisos guardados en este dispositivo). Así un delegado no ve
-  // un instante la página principal. Al cargar los permisos se confirma.
-  try {
-    const guardados = JSON.parse(localStorage.getItem("NVA_PERMISOS") || "null");
-    if (guardados) {
-      const ver = m => (guardados[m] || (m.includes(".") ? guardados[m.split(".")[0]] : "") || "ninguno") !== "ninguno";
-      if (ver("delegados") && !MENUS_PRINCIPAL.some(ver)) document.documentElement.classList.add("modo-delegados");
-    }
-  } catch (e) {}
+  // Restos de la antigua página de delegados (quitada): nadie entra ya en ella
+  document.documentElement.classList.remove("modo-delegados");
+  try { localStorage.removeItem("NVA_DLG_SECCIONES"); } catch (e) {}
 
   const origFetch = window.fetch.bind(window);
   const esInvitacion = /type=(invite|recovery)/.test(location.hash);
@@ -443,17 +429,12 @@
     const ruta = resto.slice(1).map(decodeURIComponent).join("/").replace(/\/$/, "");
     if (metodo === "PUT") return guardar(ruta, init);
     if (metodo === "DELETE") return borrar(ruta);
-    // Quien solo ve la página de delegados no puede leer los datos de la principal
-    // (registros, avisos, consultas…): se contesta aquí sin preguntar a Supabase.
-    if (paginas.delegados && !paginas.principal && !LEE_DELEGADO.test(ruta)) return noEncontrado();
     const leido = ruta && await leerArchivo(ruta, init);
     if (leido) return leido;
     // Un archivo (con extensión) que no existe no es una carpeta: no se lista
     if (/\.[a-z0-9]{2,5}$/i.test(ruta)) return noEncontrado();
     return (await listarCarpeta(ruta)) || noEncontrado();
   }
-  // Lo que puede leer la página de delegados (igual que puede_leer en Supabase)
-  const LEE_DELEGADO = /^(configuracion\.json|Horarios\.json|CalendarioPartidos\.json|Historial\/(anulaciones|avisos)\.json|DrivePDFs\/enlaces\.json|Calendarios\/.+|Escudos\/.+)$/;
 
   window.fetch = function (input, init) {
     const url = typeof input === "string" ? input : (input && input.url) || "";
@@ -854,55 +835,7 @@
     const tabUsuarios = document.querySelector("[data-nva-tab=\"usuarios\"]");
     if (tabUsuarios) tabUsuarios.hidden = perfil.rol !== "propietario";
     pintarUsuarioCabecera();
-    aplicarPaginas();
   }
-
-  // ------------------------------------------------------------------
-  // Página principal / página de delegados
-  // · Quien solo ve la de delegados entra directo en ella.
-  // · Quien ve las dos entra en la principal y tiene un botón en la
-  //   cabecera para pasar de una a otra.
-  // ------------------------------------------------------------------
-  let paginas = { principal: true, delegados: false };
-  let paginaTrasRecarga = "";
-  try { paginaTrasRecarga = sessionStorage.getItem("nvaPaginaTrasRecarga") || ""; sessionStorage.removeItem("nvaPaginaTrasRecarga"); } catch (e) { /* sin sessionStorage */ }
-  function aplicarPaginas() {
-    paginas = {
-      principal: MENUS_PRINCIPAL.some(m => acceso(m) !== "ninguno"),
-      delegados: acceso("delegados") !== "ninguno"
-    };
-    const btn = document.getElementById("btnPaginaDelegados");
-    if (btn) btn.hidden = !(paginas.principal && paginas.delegados);
-    // Tras recargar desde el encabezado se vuelve a la página en la que se estaba
-    const recordada = paginaTrasRecarga; paginaTrasRecarga = "";
-    if (recordada && paginas[recordada]) return mostrarPagina(recordada);
-    mostrarPagina(paginas.delegados && !paginas.principal ? "delegados" : "principal");
-  }
-  // Iconos dibujados (el emoji 🪪 no existe en algunos móviles y salía un cuadrado)
-  const ICO_DELEGADOS = '<svg class="ico-delegados" viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="7.5" r="3"/><path d="M6.5 20v-1.5a5.5 5.5 0 0 1 11 0V20"/><circle cx="4.8" cy="10" r="2"/><path d="M1.5 19v-.8a3.6 3.6 0 0 1 4.2-3.5"/><circle cx="19.2" cy="10" r="2"/><path d="M22.5 19v-.8a3.6 3.6 0 0 0-4.2-3.5"/></svg>';
-  const ICO_CASA = '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 11l9-7 9 7"/><path d="M5.5 9.5V20h13V9.5"/><path d="M10 20v-5h4v5"/></svg>';
-  function mostrarPagina(cual) {
-    if (cual === "delegados" && !paginas.delegados) cual = "principal";
-    const enDelegados = cual === "delegados";
-    document.documentElement.classList.toggle("modo-delegados", enDelegados);
-    const btn = document.getElementById("btnPaginaDelegados");
-    if (btn) {
-      btn.innerHTML = enDelegados ? ICO_CASA : ICO_DELEGADOS;
-      btn.title = enDelegados ? "Ir a la página principal" : "Ir a la página de delegados";
-      btn.setAttribute("aria-label", btn.title);
-      btn.setAttribute("aria-pressed", enDelegados ? "true" : "false");
-    }
-    if (enDelegados && typeof window.renderDelegados === "function") {
-      try { window.renderDelegados(); } catch (e) { console.error(e); }
-    }
-  }
-  window.nvaCambiarPagina = () => {
-    // Si se está en otra pantalla (registro, partido…), se vuelve antes a la principal
-    const inicio = document.getElementById("screenCoachTeam");
-    if (inicio && !inicio.classList.contains("active") && typeof window.goBack === "function") window.goBack();
-    mostrarPagina(document.documentElement.classList.contains("modo-delegados") ? "principal" : "delegados");
-    window.scrollTo(0, 0);
-  };
 
   // Si la pestaña activa de Opciones está oculta para el rol, se abre la primera visible
   function abrirPrimeraPestana() {
@@ -958,7 +891,7 @@
   let rolPermisosElegido = null;
   // Grupos de usuarios (por rol) plegados en Usuarios y permisos; se recuerdan en este dispositivo
   const gruposUsuariosCerrados = new Set((() => { try { return JSON.parse(localStorage.getItem("NVA_GRUPOS_USUARIOS")) || []; } catch (e) { return []; } })());
-  const ROLES_BASE = ["propietario", "administrador", "entrenador", "delegado", "lectura"];
+  const ROLES_BASE = ["propietario", "administrador", "entrenador", "lectura"];
   async function pintarPanelUsuarios() {
     const caja = document.getElementById("nvaPanelUsuarios");
     if (!caja) return;
@@ -1004,7 +937,7 @@
     const sinRol = u.data.filter(x => !rangoRol.has(x.rol));
     const grupos = rolesOrden.map(ro => ({ id: ro.id, nombre: ro.nombre, lista: u.data.filter(x => x.rol === ro.id) }))
       .concat(sinRol.length ? [{ id: "", nombre: "Sin rol", lista: sinRol }] : []);
-    const ICONO_ROL = { propietario: "👑", administrador: "🛠️", entrenador: "🧑‍🏫", delegado: "📋", lectura: "👀" };
+    const ICONO_ROL = { propietario: "👑", administrador: "🛠️", entrenador: "🧑‍🏫", lectura: "👀" };
     const filasUsuarios = grupos.map(g => {
       const abierto = !gruposUsuariosCerrados.has(g.id);
       return `<tbody class="nva-grupo" data-rol="${esc(g.id)}"${g.lista.length ? "" : " hidden"}>
@@ -1050,7 +983,7 @@
       seccion("usuarios", "Usuarios", `
         <table class="nva-tabla nva-usuarios" id="nvaUsuarios"><thead><tr><th>Usuario</th><th class="nva-col-rol">Rol</th><th class="nva-col-activo">Activo</th></tr></thead>
         ${filasUsuarios}</table>
-        <p class="nva-nota">Los usuarios con rol Entrenador o Delegado salen en la pestaña «Entrenadores y equipos», donde se les asignan los equipos. Dos usuarios no pueden tener el mismo nombre. Pulsa ? para ver su correo, enviarle el enlace de la app o, si hace falta, quitar al usuario. Si le cambias el rol, pasa a su grupo.</p>
+        <p class="nva-nota">Los usuarios con rol Entrenador salen en la pestaña «Entrenadores y equipos», donde se les asignan los equipos. Dos usuarios no pueden tener el mismo nombre. Pulsa ? para ver su correo, enviarle el enlace de la app o, si hace falta, quitar al usuario. Si le cambias el rol, pasa a su grupo.</p>
         <button class="btn-save-session" id="nvaGuardarUsuarios">💾 Guardar usuarios</button>`) +
       seccion("permisos", "Permisos por rol", `
         <select id="nvaPermRol" class="app-input">${roles.map(x => `<option value="${esc(x.id)}"${x.id === rolPermisosElegido ? " selected" : ""}>${esc(x.nombre)}</option>`).join("")}</select>
@@ -1129,7 +1062,7 @@
       const x = u.data.find(y => y.id === tr.dataset.id);
       if (!x) return;
       const quien = (x.nombre || "").trim() || x.email;
-      const ok = await nvaConfirmar(`¿Quitar a ${quien} (${x.email})?\n\nSe borra su cuenta y ya no podrá entrar: correo, contraseña, rol y los equipos que tenga asignados como entrenador o delegado.\n\nLo que registró (entrenamientos, partidos, informes...) se queda en la app.\n\nNo se puede deshacer: para que vuelva habrá que invitarle de nuevo.`,
+      const ok = await nvaConfirmar(`¿Quitar a ${quien} (${x.email})?\n\nSe borra su cuenta y ya no podrá entrar: correo, contraseña, rol y los equipos que tenga asignados como entrenador.\n\nLo que registró (entrenamientos, partidos, informes...) se queda en la app.\n\nNo se puede deshacer: para que vuelva habrá que invitarle de nuevo.`,
         { si: "Quitar usuario", peligro: true });
       if (!ok) return;
       b.disabled = true;
@@ -1275,7 +1208,7 @@
       auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true, storageKey: "NVA_SUPABASE_AUTH" }
     });
   }
-  // Usuarios con rol Entrenador o Delegado (son los entrenadores y los delegados de
+  // Usuarios con rol Entrenador (son los entrenadores de
   // Opciones › Entrenadores y equipos). Solo el propietario ve todos los perfiles;
   // para el resto devuelve null.
   async function usuariosConRol(rol) {
@@ -1288,21 +1221,9 @@
   }
 
   const entrenadores = () => usuariosConRol("entrenador");
-  // Delegados de Opciones: todos los usuarios cuyo rol puede ver la página de delegados
-  // (Permisos por rol › Página de delegados en «Ver» o «Editar»), no solo el rol Delegado
-  async function delegados() {
-    if (!sb || !perfil || perfil.rol !== "propietario") return null;
-    const { data, error } = await sb.from("permisos_rol").select("rol,acceso").eq("menu", "delegados");
-    if (error || !data) return null;
-    const roles = new Set(["propietario", "delegado"]);
-    data.forEach(x => { if (x.acceso !== "ninguno") roles.add(x.rol); else if (x.rol !== "propietario") roles.delete(x.rol); });
-    return usuariosConRol(Array.from(roles));
-  }
-
   window.nva = {
     get cliente() { return sb; },
     entrenadores,
-    delegados,
     get perfil() { return perfil; },
     acceso,
     listo,

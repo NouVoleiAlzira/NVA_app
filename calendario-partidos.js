@@ -1182,7 +1182,6 @@
       const data = JSON.parse(b64_to_utf8((await res.json()).content));
       if (data && data.teams) {
         cp = data; ultimaCarga = Date.now(); revisarEstadosCambios(); saveLocal(); render();
-        document.dispatchEvent(new Event("nva-partidos"));   // la página de delegados se vuelve a pintar
       }
     } catch (e) { console.error(`Error al cargar ${CP_FILE}:`, e); }
   }

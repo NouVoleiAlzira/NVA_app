@@ -9,6 +9,11 @@
 <meta name="description" content="Partidos, resultados, clasificación y entrenamientos de los equipos del Club Nou Vòlei Alzira.">
 <link rel="icon" href="../icons/icon-192.png">
 <link rel="apple-touch-icon" href="../icons/apple-touch-icon.png">
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="NVA Partidos">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <!--
   Página pública (sin usuario ni contraseña) para las familias.
   Los datos los genera cada día la tarea .github/workflows/pagina-publica.yml
@@ -450,6 +455,9 @@ footer a{color:#9CBBFF}
     document.getElementById("vista").innerHTML = `<p class="vacio">No se han podido cargar los partidos. Inténtalo de nuevo en un rato.</p>`;
   });
 })();
+
+// Para poder instalar la página como app (Chrome) y verla sin conexión
+if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js", { scope: "./" }).catch(() => {});
 </script>
 </body>
 </html>

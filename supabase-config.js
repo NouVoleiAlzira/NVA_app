@@ -8,6 +8,6 @@
 //          Se queda de reserva hasta que todo funcione con la nueva.
 window.NVA_SUPABASE = {
   url: "https://avsovxrohruariydaned.supabase.co",
-  publishableKey: "",
+  publishableKey: "sb_publishable_bbCgdFj3ENK5DGJSFrXnjQ_P_3ZTmF_",
   anonKey: "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImF2c292eHJvaHJ1YXJpeWRhbmVkIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTI4NjQ0NDUsImV4cCI6MjEwODQ0MDQ0NX0.bEsWHRN7-13bz8OaXOcMu_itOaKIguB5sKT6hQTwuiU"
 };

@@ -163,7 +163,7 @@ async function clasificacion(key, fed, team) {
   return {
     lineas,
     liga: d.titulo || "", fecha: d.impreso || "",
-    filas: filas.map(f => ({ pos: f.pos, nombre: f.nombre, pj: f.pj, pg: f.pg, pp: f.pp, pts: f.pts, propio: f.nombre === propio || undefined }))
+    filas: filas.map(f => ({ pos: f.pos, nombre: f.nombre, pj: f.pj, pg: f.pg, pp: f.pp, pg3: f.pg3, pg2: f.pg2, pp1: f.pp1, pp0: f.pp0, pts: f.pts, propio: f.nombre === propio || undefined }))
   };
 }
 

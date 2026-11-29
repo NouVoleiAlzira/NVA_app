@@ -98,6 +98,11 @@ table{width:100%;border-collapse:collapse;font-size:.88rem}
 th{color:var(--txt-2);font-weight:700;font-size:.75rem;text-transform:uppercase;padding:6px 4px;text-align:center}
 td{padding:9px 4px;text-align:center;border-top:1px solid var(--borde)}
 td.n,th.n{text-align:left}
+.clas7{font-size:.82rem}
+.clas7 th{padding:6px 2px;font-size:.7rem;white-space:nowrap}
+.clas7 th small{font-size:.62rem;font-weight:700}
+.clas7 td{padding:9px 2px}
+.clas7 td.n{padding-left:4px;font-size:.8rem}
 td.n{font-weight:600;overflow-wrap:anywhere}
 td.pt{font-weight:800}
 tr.yo td{background:rgba(245,197,24,.16);color:#fff;font-weight:800}
@@ -221,11 +226,18 @@ footer a{color:#9CBBFF}
   function vistaClasificacion(eq) {
     const c = eq.clasificacion;
     if (!c) return `<div class="card"><div class="et"><span class="ico">📊</span>Clasificación</div><p class="vacio">Todavía no hay clasificación de este equipo.</p></div>`;
+    // Columnas con el detalle de 3-2 (si los datos lo traen)
+    const detalle = c.filas.every(f => f.pg3 != null && f.pg2 != null && f.pp1 != null && f.pp0 != null);
     return `<div class="card"><div class="et"><span class="ico">📊</span>Clasificación</div>
       ${c.liga ? `<div class="liga">${esc(c.liga)}</div>` : ""}
-      <table><thead><tr><th>#</th><th class="n">Equipo</th><th>PJ</th><th>PG</th><th>PP</th><th>Ptos</th></tr></thead><tbody>
-      ${c.filas.map(f => `<tr${f.propio ? ' class="yo"' : ""}><td><span class="pos">${esc(f.pos)}</span></td><td class="n">${esc(f.nombre)}</td><td>${esc(f.pj)}</td><td>${esc(f.pg)}</td><td>${esc(f.pp)}</td><td class="pt">${esc(f.pts)}</td></tr>`).join("")}
+      ${detalle
+        ? `<table class="clas7"><thead><tr><th>#</th><th class="n">Equipo</th><th>PJ</th><th>PG</th><th>PG<small>(2)</small></th><th>PP<small>(1)</small></th><th>PP</th><th>Ptos</th></tr></thead><tbody>
+      ${c.filas.map(f => `<tr${f.propio ? ' class="yo"' : ""}><td><span class="pos">${esc(f.pos)}</span></td><td class="n">${esc(f.nombre)}</td><td>${esc(f.pj)}</td><td>${esc(f.pg3)}</td><td>${esc(f.pg2)}</td><td>${esc(f.pp1)}</td><td>${esc(f.pp0)}</td><td class="pt">${esc(f.pts)}</td></tr>`).join("")}
       </tbody></table>
+      <div class="leyenda">PG: ganados 3-0 o 3-1 (3 puntos) · PG(2): ganados 3-2 (2 puntos) · PP(1): perdidos 2-3 (1 punto) · PP: perdidos 0-3 o 1-3.</div>`
+        : `<table><thead><tr><th>#</th><th class="n">Equipo</th><th>PJ</th><th>PG</th><th>PP</th><th>Ptos</th></tr></thead><tbody>
+      ${c.filas.map(f => `<tr${f.propio ? ' class="yo"' : ""}><td><span class="pos">${esc(f.pos)}</span></td><td class="n">${esc(f.nombre)}</td><td>${esc(f.pj)}</td><td>${esc(f.pg)}</td><td>${esc(f.pp)}</td><td class="pt">${esc(f.pts)}</td></tr>`).join("")}
+      </tbody></table>`}
       <div class="leyenda">Datos de la federación (fvbcv.com)${c.fecha ? " del " + esc(c.fecha) : ""}.</div></div>`;
   }
 

@@ -98,6 +98,15 @@ table{width:100%;border-collapse:collapse;font-size:.88rem}
 th{color:var(--txt-2);font-weight:700;font-size:.75rem;text-transform:uppercase;padding:6px 4px;text-align:center}
 td{padding:9px 4px;text-align:center;border-top:1px solid var(--borde)}
 td.n,th.n{text-align:left}
+td.n .nom{display:block;line-height:1.2}
+.clas7{font-size:.82rem;table-layout:fixed}
+.clas7 col.c-pos{width:28px}
+.clas7 col.c-num{width:21px}
+.clas7 col.c-pts{width:31px}
+.clas7 th{padding:6px 0;font-size:.66rem;white-space:nowrap;vertical-align:top}
+.clas7 th small{display:block;font-size:.6rem;font-weight:700;line-height:1;margin-top:1px}
+.clas7 td{padding:9px 0}
+.clas7 td.n{padding-left:4px;font-size:.8rem}
 td.n{font-weight:600;overflow-wrap:anywhere}
 td.pt{font-weight:800}
 tr.yo td{background:rgba(245,197,24,.16);color:#fff;font-weight:800}
@@ -221,11 +230,18 @@ footer a{color:#9CBBFF}
   function vistaClasificacion(eq) {
     const c = eq.clasificacion;
     if (!c) return `<div class="card"><div class="et"><span class="ico">📊</span>Clasificación</div><p class="vacio">Todavía no hay clasificación de este equipo.</p></div>`;
+    // Columnas con el detalle de 3-2 (si los datos lo traen)
+    const detalle = c.filas.every(f => f.pg3 != null && f.pg2 != null && f.pp1 != null && f.pp0 != null);
     return `<div class="card"><div class="et"><span class="ico">📊</span>Clasificación</div>
       ${c.liga ? `<div class="liga">${esc(c.liga)}</div>` : ""}
-      <table><thead><tr><th>#</th><th class="n">Equipo</th><th>PJ</th><th>PG</th><th>PP</th><th>Ptos</th></tr></thead><tbody>
-      ${c.filas.map(f => `<tr${f.propio ? ' class="yo"' : ""}><td><span class="pos">${esc(f.pos)}</span></td><td class="n">${esc(f.nombre)}</td><td>${esc(f.pj)}</td><td>${esc(f.pg)}</td><td>${esc(f.pp)}</td><td class="pt">${esc(f.pts)}</td></tr>`).join("")}
+      ${detalle
+        ? `<table class="clas7"><colgroup><col class="c-pos"><col><col class="c-num"><col class="c-num"><col class="c-num"><col class="c-num"><col class="c-num"><col class="c-pts"></colgroup><thead><tr><th>#</th><th class="n">Equipo</th><th>PJ</th><th>PG</th><th>PG<small>(2)</small></th><th>PP<small>(1)</small></th><th>PP</th><th>Ptos</th></tr></thead><tbody>
+      ${c.filas.map(f => `<tr${f.propio ? ' class="yo"' : ""}><td><span class="pos">${esc(f.pos)}</span></td><td class="n"><span class="nom">${esc(f.nombre)}</span></td><td>${esc(f.pj)}</td><td>${esc(f.pg3)}</td><td>${esc(f.pg2)}</td><td>${esc(f.pp1)}</td><td>${esc(f.pp0)}</td><td class="pt">${esc(f.pts)}</td></tr>`).join("")}
       </tbody></table>
+      <div class="leyenda">PG: ganados 3-0 o 3-1 (3 puntos) · PG(2): ganados 3-2 (2 puntos) · PP(1): perdidos 2-3 (1 punto) · PP: perdidos 0-3 o 1-3.</div>`
+        : `<table><thead><tr><th>#</th><th class="n">Equipo</th><th>PJ</th><th>PG</th><th>PP</th><th>Ptos</th></tr></thead><tbody>
+      ${c.filas.map(f => `<tr${f.propio ? ' class="yo"' : ""}><td><span class="pos">${esc(f.pos)}</span></td><td class="n"><span class="nom">${esc(f.nombre)}</span></td><td>${esc(f.pj)}</td><td>${esc(f.pg)}</td><td>${esc(f.pp)}</td><td class="pt">${esc(f.pts)}</td></tr>`).join("")}
+      </tbody></table>`}
       <div class="leyenda">Datos de la federación (fvbcv.com)${c.fecha ? " del " + esc(c.fecha) : ""}.</div></div>`;
   }
 
@@ -374,7 +390,19 @@ footer a{color:#9CBBFF}
     v.innerHTML = `<div class="tabs" role="tablist">
         ${[["partidos", "Partidos"], ["clasif", "Clasificación"], ["cuadrante", "Cuadrante"], ["entrenos", "Entrenos"]].map(([k, t]) => `<button type="button" role="tab" class="tab${tab === k ? " on" : ""}" aria-selected="${tab === k}" data-tab="${k}">${t}</button>`).join("")}
       </div>` + eqs.map(eq => (eqs.length > 1 ? `<div class="eq-tit">${esc(eq.nombre)} · ${esc(eq.categoria)}</div>` : "") + vista(eq)).join("");
+    ajustarNombres();
   }
+  // En la clasificación el nombre del equipo ocupa como mucho 2 líneas: si no cabe, se reduce la letra
+  function ajustarNombres() {
+    document.querySelectorAll("td.n .nom").forEach(el => {
+      el.style.fontSize = "";
+      let t = parseFloat(getComputedStyle(el).fontSize);
+      while (el.offsetHeight > t * 1.2 * 2 + 1 && t > 8) { t -= 0.5; el.style.fontSize = t + "px"; }
+    });
+  }
+  if (document.fonts && document.fonts.ready) document.fonts.ready.then(ajustarNombres);
+  let tAjuste = null;
+  window.addEventListener("resize", () => { clearTimeout(tAjuste); tAjuste = setTimeout(ajustarNombres, 150); });
   function elegir(ids, arriba) {
     sel = ids.filter(id => datos.equipos.some(e => e.id === id)).slice(0, 1);   // un solo equipo
     guardar(RECUERDA, JSON.stringify(sel));

@@ -30,11 +30,24 @@ header img{width:52px;height:52px;flex:none}
 header h1{font-family:BC,"Arial Narrow",sans-serif;font-style:italic;font-weight:800;font-size:1.65rem;line-height:1;margin:0;letter-spacing:.01em}
 header p{margin:2px 0 0;color:var(--txt-2);font-size:.85rem;font-weight:600}
 main{padding:14px 16px 40px;max-width:560px;margin:0 auto}
-.chips{display:flex;gap:8px;overflow-x:auto;margin:0 -16px;padding:2px 16px 10px;scrollbar-width:none;-webkit-overflow-scrolling:touch}
-.chips::-webkit-scrollbar{display:none}
-.chip{flex:none;padding:9px 14px;border-radius:999px;border:1px solid var(--borde);background:var(--fila);font-weight:600;font-size:.9rem;white-space:nowrap;cursor:pointer}
-.chip.on{background:linear-gradient(135deg,#FFE070,#F5C518);color:#1a1a1a;border-color:transparent;font-weight:800}
-.chip:focus-visible,.tab:focus-visible,.btn:focus-visible{outline:none;box-shadow:0 0 0 3px rgba(245,197,24,.45)}
+.selector{position:relative;margin-bottom:10px}
+.sel-btn{width:100%;display:flex;align-items:center;gap:10px;padding:11px 14px;border-radius:14px;border:1px solid rgba(245,197,24,.55);background:rgba(7,15,43,.55);font-weight:800;font-size:1rem;text-align:left;cursor:pointer}
+.sel-btn small{display:block;color:var(--txt-2);font-weight:600;font-size:.75rem;text-transform:uppercase;letter-spacing:.04em}
+.sel-btn .txt{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.sel-btn .flecha{color:var(--balon);transition:transform .2s}
+.sel-btn[aria-expanded="true"] .flecha{transform:rotate(180deg)}
+.sel-panel{position:absolute;left:0;right:0;top:calc(100% + 6px);z-index:10;background:#15296A;border:1px solid var(--borde);border-radius:16px;padding:8px;box-shadow:0 30px 70px -20px rgba(0,0,0,.85);max-height:70vh;overflow-y:auto;overscroll-behavior:contain}
+.opc{display:flex;align-items:center;gap:12px;width:100%;padding:11px 10px;border-radius:12px;border:0;background:none;font-weight:600;font-size:.95rem;text-align:left;cursor:pointer}
+.opc:hover{background:var(--fila)}
+.opc .caja{width:22px;height:22px;flex:none;border-radius:50%;border:2px solid rgba(233,238,250,.35);display:grid;place-items:center}
+.opc.on .caja{border-color:var(--balon)}
+.opc.on .caja::after{content:"";width:10px;height:10px;border-radius:50%;background:var(--balon)}
+.opc.on{background:rgba(245,197,24,.1)}
+.opc.club{border-bottom:1px solid var(--borde);border-radius:12px 12px 0 0;margin-bottom:4px}
+.opc .cat{color:var(--txt-2);font-weight:600}
+.eq-tit{font-family:BC,"Arial Narrow",sans-serif;font-style:italic;font-weight:800;font-size:1.15rem;color:var(--balon);margin:18px 2px 8px;text-transform:uppercase}
+.eq-tit:first-child{margin-top:0}
+.sel-btn:focus-visible,.opc:focus-visible,.tab:focus-visible,.btn:focus-visible{outline:none;box-shadow:0 0 0 3px rgba(245,197,24,.45)}
 .tabs{display:flex;background:rgba(7,15,43,.45);border:1px solid var(--borde);border-radius:14px;padding:4px;margin:6px 0 14px}
 .tab{flex:1;text-align:center;padding:9px 4px;border-radius:10px;font-weight:700;font-size:.9rem;color:var(--txt-2);background:none;border:0;cursor:pointer}
 .tab.on{background:linear-gradient(135deg,#3B67EC,#1B3A8C);color:#fff;box-shadow:inset 0 1px 0 rgba(255,255,255,.2)}
@@ -100,7 +113,7 @@ footer a{color:#9CBBFF}
   <div><h1>NOU VÒLEI ALZIRA</h1><p>Partidos, resultados y entrenamientos</p></div>
 </header>
 <main>
-  <nav class="chips" id="chips" aria-label="Equipos"></nav>
+  <div class="selector" id="selector"></div>
   <div id="vista"><p class="vacio">Cargando…</p></div>
   <footer id="pie"></footer>
 </main>
@@ -124,7 +137,7 @@ footer a{color:#9CBBFF}
   const leer = k => { try { return localStorage.getItem(k); } catch (e) { return null; } };
   const guardar = (k, v) => { try { localStorage.setItem(k, v); } catch (e) {} };
 
-  let datos = null, sel = "", tab = "partidos";
+  let datos = null, sel = [], tab = "partidos", abierto = false;
 
   // ---------- Partidos ----------
   const ganado = p => p.res ? (p.casa ? p.res.l > p.res.v : p.res.v > p.res.l) : null;
@@ -163,8 +176,8 @@ footer a{color:#9CBBFF}
       ${p.campo ? `<a class="lugar" href="${mapa(p.campo)}" target="_blank" rel="noopener">📍 ${esc(lugar)}</a>` : `<div class="lugar">📍 ${esc(lugar)}</div>`}
       ${p.anulado ? `<div style="text-align:center"><span class="anul">🚫 Anulado · ${motivo(p.anulado)}</span></div>` : ""}
       <div class="btns">
-        <button type="button" class="btn b-azul" data-accion="calendario">📅 A mi calendario</button>
-        <button type="button" class="btn b-wa" data-accion="compartir">Compartir</button>
+        <button type="button" class="btn b-azul" data-accion="calendario" data-id="${esc(eq.id)}">📅 A mi calendario</button>
+        <button type="button" class="btn b-wa" data-accion="compartir" data-id="${esc(eq.id)}">Compartir</button>
       </div>
     </div>`;
   }
@@ -173,7 +186,7 @@ footer a{color:#9CBBFF}
     const lista = eq.partidos.length ? eq.partidos.map(p => `<div class="p${p.fecha < h ? " pasado" : ""}">${filaPartido(eq, p, false)}</div>`).join("")
       : `<p class="vacio">Todavía no hay partidos. Saldrán cuando el club suba el calendario de la federación.</p>`;
     return tarjetaProximo(eq) + `<div class="card"><div class="et"><span class="ico">🏆</span>Todos los partidos</div>${lista}
-      ${eq.partidos.length ? `<a class="suscribir" id="suscribir" href="#">📲 Tener todos los partidos en mi calendario</a>` : ""}</div>`;
+      ${eq.partidos.length ? `<a class="suscribir" href="#" data-accion="suscribir" data-id="${esc(eq.id)}">📲 Tener todos los partidos en mi calendario</a>` : ""}</div>`;
   }
 
   // ---------- Clasificación ----------
@@ -269,40 +282,63 @@ footer a{color:#9CBBFF}
   }
 
   // ---------- Pintado ----------
+  const elegidos = () => sel.map(id => datos.equipos.find(e => e.id === id)).filter(Boolean);
+  function pintarSelector() {
+    const eqs = elegidos();
+    const txt = !eqs.length ? "⭐ Todo el club" : `${eqs[0].nombre} · ${eqs[0].categoria}`;
+    document.getElementById("selector").innerHTML = `
+      <button type="button" class="sel-btn" aria-haspopup="true" aria-expanded="${abierto}" data-accion="abrir">
+        <span class="txt"><small>Equipo</small>${esc(txt)}</span><span class="flecha" aria-hidden="true">▼</span></button>
+      <div class="sel-panel" ${abierto ? "" : "hidden"} role="radiogroup" aria-label="Elige un equipo">
+        <button type="button" class="opc club${eqs.length ? "" : " on"}" role="radio" aria-checked="${!eqs.length}" data-accion="club"><span class="caja"></span>⭐ Todo el club</button>
+        ${datos.equipos.map(e => { const on = sel.indexOf(e.id) !== -1;
+          return `<button type="button" class="opc${on ? " on" : ""}" role="radio" aria-checked="${on}" data-accion="equipo" data-id="${esc(e.id)}"><span class="caja"></span><span>${esc(e.nombre)} <span class="cat">· ${esc(e.categoria)}</span></span></button>`; }).join("")}
+      </div>`;
+  }
   function pintar() {
-    const eq = datos.equipos.find(e => e.id === sel);
-    document.getElementById("chips").innerHTML = `<button type="button" class="chip${eq ? "" : " on"}" data-equipo="">⭐ Todo el club</button>` +
-      datos.equipos.map(e => `<button type="button" class="chip${e === eq ? " on" : ""}" data-equipo="${esc(e.id)}">${esc(e.nombre)} · ${esc(e.categoria)}</button>`).join("");
+    pintarSelector();
+    const eqs = elegidos();
     const v = document.getElementById("vista");
-    if (!eq) { v.innerHTML = vistaClub(); return; }
+    if (!eqs.length) { v.innerHTML = vistaClub(); return; }
+    const vista = tab === "clasif" ? vistaClasificacion : tab === "entrenos" ? vistaEntrenos : vistaPartidos;
     v.innerHTML = `<div class="tabs" role="tablist">
         ${[["partidos", "Partidos"], ["clasif", "Clasificación"], ["entrenos", "Entrenos"]].map(([k, t]) => `<button type="button" role="tab" class="tab${tab === k ? " on" : ""}" aria-selected="${tab === k}" data-tab="${k}">${t}</button>`).join("")}
-      </div>` + (tab === "clasif" ? vistaClasificacion(eq) : tab === "entrenos" ? vistaEntrenos(eq) : vistaPartidos(eq));
+      </div>` + eqs.map(eq => (eqs.length > 1 ? `<div class="eq-tit">${esc(eq.nombre)} · ${esc(eq.categoria)}</div>` : "") + vista(eq)).join("");
   }
-  function elegir(id, arriba) {
-    sel = id; guardar(RECUERDA, id);
-    history.replaceState(null, "", id ? "#" + id : location.pathname);
+  function elegir(ids, arriba) {
+    sel = ids.filter(id => datos.equipos.some(e => e.id === id)).slice(0, 1);   // un solo equipo
+    guardar(RECUERDA, JSON.stringify(sel));
+    history.replaceState(null, "", sel.length ? "#" + sel.join(",") : location.pathname);
     pintar();
-    const chip = document.querySelector(".chip.on");
-    if (chip && chip.scrollIntoView) chip.scrollIntoView({ block: "nearest", inline: "center" });
     if (arriba) window.scrollTo({ top: 0 });
   }
+  const idsDe = txt => String(txt || "").split(",").map(x => x.trim()).filter(Boolean);
   document.addEventListener("click", e => {
-    const b = e.target.closest("[data-equipo],[data-tab],[data-accion],#suscribir");
-    if (!b) return;
-    const eq = datos && datos.equipos.find(x => x.id === sel);
-    if (b.id === "suscribir") { e.preventDefault(); if (eq) suscribir(eq); return; }
+    if (abierto && !e.target.closest("#selector")) { abierto = false; pintarSelector(); }
+    const b = e.target.closest("[data-equipo],[data-tab],[data-accion]");
+    if (!b || !datos) return;
+    const eq = datos.equipos.find(x => x.id === b.dataset.id);
+    const a = b.dataset.accion;
+    if (a === "abrir") { abierto = !abierto; pintarSelector(); return; }
+    if (a === "club") { abierto = false; tab = "partidos"; elegir([]); return; }
+    if (a === "equipo") { abierto = false; tab = "partidos"; elegir([b.dataset.id]); return; }
+    if (a === "suscribir") { e.preventDefault(); if (eq) suscribir(eq); return; }
+    if (a === "compartir" && eq) return compartir(eq);
+    if (a === "calendario" && eq) return alCalendario(eq);
     if (b.dataset.tab) { tab = b.dataset.tab; pintar(); return; }
-    if (b.dataset.accion === "compartir" && eq) return compartir(eq);
-    if (b.dataset.accion === "calendario" && eq) return alCalendario(eq);
-    if (b.hasAttribute("data-equipo")) { tab = "partidos"; elegir(b.dataset.equipo, b.classList.contains("p")); }
+    if (b.hasAttribute("data-equipo")) { tab = "partidos"; elegir([b.dataset.equipo], true); }
   });
-  window.addEventListener("hashchange", () => { const id = location.hash.slice(1); if (id !== sel && datos) { tab = "partidos"; elegir(datos.equipos.some(e => e.id === id) ? id : ""); } });
+  document.addEventListener("keydown", e => { if (e.key === "Escape" && abierto) { abierto = false; pintarSelector(); } });
+  window.addEventListener("hashchange", () => { const ids = idsDe(decodeURIComponent(location.hash.slice(1))); if (datos && ids.join(",") !== sel.join(",")) { tab = "partidos"; elegir(ids); } });
 
   fetch("datos.json", { cache: "no-cache" }).then(r => { if (!r.ok) throw new Error(r.status); return r.json(); }).then(d => {
+    d.equipos = (d.equipos || []).filter(e => e.partidos && e.partidos.length);   // solo los equipos que compiten
     datos = d;
-    const pedido = location.hash.slice(1), recordado = leer(RECUERDA);
-    sel = d.equipos.some(e => e.id === pedido) ? pedido : d.equipos.some(e => e.id === recordado) ? recordado : "";
+    let recordado = [];
+    try { const r = JSON.parse(leer(RECUERDA) || "[]"); recordado = Array.isArray(r) ? r : [String(r)]; } catch (e) { recordado = idsDe(leer(RECUERDA)); }
+    const valido = ids => ids.filter(id => d.equipos.some(e => e.id === id));
+    const pedido = valido(idsDe(decodeURIComponent(location.hash.slice(1))));
+    sel = (pedido.length ? pedido : valido(recordado)).slice(0, 1);
     pintar();
     const a = new Date(d.actualizado);
     const cuando = a.toLocaleDateString("es-ES", { weekday: "long", day: "numeric", month: "long" }) + " a las " + a.toLocaleTimeString("es-ES", { hour: "2-digit", minute: "2-digit" });

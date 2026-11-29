@@ -277,7 +277,7 @@ async function main() {
       clasif = (viejo && viejo.clasificacion) || null;
     }
 
-    if (!partidos.length && !entrenos.length && !clasif) continue;   // equipo sin nada que enseñar
+    if (!partidos.length) continue;   // solo los equipos que compiten (Vic, 2026-11-29)
     equipos.push({
       id, nombre, categoria,
       escudo: fichaNva ? await escudo(fichaNva.escudo) : "",

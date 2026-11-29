@@ -1151,3 +1151,11 @@ button.asig-fila.asig-sel .asig-punto { background: var(--balon); border-color: 
 .ca-estado { font-size: 0.78rem; color: #94a3b8; text-align: center; margin: 0 0 10px; line-height: 1.35; }
 .ca-estado.ca-ok { color: #4ade80; }
 .ca-estado.ca-mal { color: #f87171; }
+
+/* Encabezado › columna izquierda: Delegados y, debajo, la página pública de partidos */
+header .hdr-izq {
+  position: relative; z-index: 1;
+  display: flex; flex-direction: column; align-items: center; gap: 0;
+}
+#btnPaginaPublica { text-decoration: none; }
+#btnPaginaPublica svg { display: block; margin: auto; }

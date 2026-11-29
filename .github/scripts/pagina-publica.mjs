@@ -80,6 +80,10 @@ const conHora = m => !!m.time && m.time !== "00:00";
 const descansa = m => /DESCANS/i.test(m.rival || "") || /\bDESCANSA\b/i.test(m.raw || "");
 const hoyMadrid = () => new Date().toLocaleDateString("sv-SE", { timeZone: ZONA });
 const sumarDias = (iso, n) => { const d = new Date(iso + "T12:00:00Z"); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
+// Motivo de una anulación: solo los de la lista de la app (anulaciones.js).
+// Cualquier otro texto no se publica, por si alguien escribiera algo personal.
+const MOTIVOS_PUBLICOS = new Set(["Alerta meteorológica", "Instalación NO disponible", "Festivo", "Motivos sanitarios", "Otros eventos"]);
+const motivoPublico = m => (MOTIVOS_PUBLICOS.has(m) ? m : "Sin motivo");
 // Nombre de un club para mostrarlo (como las Stories): «Nou Vòlei Alzira» -> «NVA»
 const limpiarClub = n => apos(n).replace(/nou\s+v[oò]le[iy]\s+alzira/gi, "NVA").replace(/\s+/g, " ").trim();
 
@@ -253,7 +257,7 @@ async function main() {
         res: res ? { l: res.setsL, v: res.setsV } : null,
         sets: res && res.sets && res.sets.length ? res.sets.map(s => `${s.local}-${s.visitante}`) : [],
         campo: campoDe(m),
-        anulado: a ? (a.motivo || "Sin motivo") : "",
+        anulado: a ? motivoPublico(a.motivo) : "",
         escudoRival: fr ? await escudo(fr.escudo) : ""
       });
     }
@@ -265,10 +269,10 @@ async function main() {
       .map(t => ({ dia: Number(t.day), ini: t.start, fin: t.end, lugar: pistas[t.courtId] }))
       .sort((a, b) => a.dia - b.dia || a.ini.localeCompare(b.ini));
     const anulados = {};
-    Object.keys(anulDias).forEach(f => { if (f >= desde && f <= hasta) anulados[f] = (anulDias[f] || {}).motivo || "Sin motivo"; });
+    Object.keys(anulDias).forEach(f => { if (f >= desde && f <= hasta) anulados[f] = motivoPublico((anulDias[f] || {}).motivo); });
     Object.keys(anulEntrenos).forEach(k => {
       const i = k.lastIndexOf("|"), eqK = k.slice(0, i), f = k.slice(i + 1);
-      if (eqK === key && f >= desde && f <= hasta) anulados[f] = (anulEntrenos[k] || {}).motivo || "Sin motivo";
+      if (eqK === key && f >= desde && f <= hasta) anulados[f] = motivoPublico((anulEntrenos[k] || {}).motivo);
     });
 
     let clasif = null;

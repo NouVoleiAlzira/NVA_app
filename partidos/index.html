@@ -39,11 +39,12 @@ main{padding:14px 16px 40px;max-width:560px;margin:0 auto}
 .sel-panel{position:absolute;left:0;right:0;top:calc(100% + 6px);z-index:10;background:#15296A;border:1px solid var(--borde);border-radius:16px;padding:8px;box-shadow:0 30px 70px -20px rgba(0,0,0,.85);max-height:70vh;overflow-y:auto;overscroll-behavior:contain}
 .opc{display:flex;align-items:center;gap:12px;width:100%;padding:11px 10px;border-radius:12px;border:0;background:none;font-weight:600;font-size:.95rem;text-align:left;cursor:pointer}
 .opc:hover{background:var(--fila)}
-.opc .caja{width:22px;height:22px;flex:none;border-radius:7px;border:2px solid var(--borde-f,rgba(233,238,250,.35));display:grid;place-items:center;font-size:.8rem;font-weight:900;color:#1a1a1a}
-.opc.on .caja{background:linear-gradient(135deg,#FFE070,#F5C518);border-color:transparent}
+.opc .caja{width:22px;height:22px;flex:none;border-radius:50%;border:2px solid rgba(233,238,250,.35);display:grid;place-items:center}
+.opc.on .caja{border-color:var(--balon)}
+.opc.on .caja::after{content:"";width:10px;height:10px;border-radius:50%;background:var(--balon)}
+.opc.on{background:rgba(245,197,24,.1)}
 .opc.club{border-bottom:1px solid var(--borde);border-radius:12px 12px 0 0;margin-bottom:4px}
 .opc .cat{color:var(--txt-2);font-weight:600}
-.sel-listo{width:100%;margin-top:6px;min-height:42px;border:0;border-radius:12px;background:linear-gradient(135deg,#3B67EC,#1B3A8C);font-weight:800;cursor:pointer}
 .eq-tit{font-family:BC,"Arial Narrow",sans-serif;font-style:italic;font-weight:800;font-size:1.15rem;color:var(--balon);margin:18px 2px 8px;text-transform:uppercase}
 .eq-tit:first-child{margin-top:0}
 .sel-btn:focus-visible,.opc:focus-visible,.tab:focus-visible,.btn:focus-visible{outline:none;box-shadow:0 0 0 3px rgba(245,197,24,.45)}
@@ -284,15 +285,14 @@ footer a{color:#9CBBFF}
   const elegidos = () => sel.map(id => datos.equipos.find(e => e.id === id)).filter(Boolean);
   function pintarSelector() {
     const eqs = elegidos();
-    const txt = !eqs.length ? "⭐ Todo el club" : eqs.length === 1 ? `${eqs[0].nombre} · ${eqs[0].categoria}` : `${eqs.length} equipos: ${eqs.map(e => e.nombre + " " + e.categoria).join(", ")}`;
+    const txt = !eqs.length ? "⭐ Todo el club" : `${eqs[0].nombre} · ${eqs[0].categoria}`;
     document.getElementById("selector").innerHTML = `
       <button type="button" class="sel-btn" aria-haspopup="true" aria-expanded="${abierto}" data-accion="abrir">
-        <span class="txt"><small>${eqs.length > 1 ? "Equipos" : "Equipo"}</small>${esc(txt)}</span><span class="flecha" aria-hidden="true">▼</span></button>
-      <div class="sel-panel" ${abierto ? "" : "hidden"} role="group" aria-label="Elige uno o varios equipos">
-        <button type="button" class="opc club${eqs.length ? "" : " on"}" data-accion="club"><span class="caja">${eqs.length ? "" : "✓"}</span>⭐ Todo el club</button>
+        <span class="txt"><small>Equipo</small>${esc(txt)}</span><span class="flecha" aria-hidden="true">▼</span></button>
+      <div class="sel-panel" ${abierto ? "" : "hidden"} role="radiogroup" aria-label="Elige un equipo">
+        <button type="button" class="opc club${eqs.length ? "" : " on"}" role="radio" aria-checked="${!eqs.length}" data-accion="club"><span class="caja"></span>⭐ Todo el club</button>
         ${datos.equipos.map(e => { const on = sel.indexOf(e.id) !== -1;
-          return `<button type="button" class="opc${on ? " on" : ""}" role="checkbox" aria-checked="${on}" data-accion="equipo" data-id="${esc(e.id)}"><span class="caja">${on ? "✓" : ""}</span><span>${esc(e.nombre)} <span class="cat">· ${esc(e.categoria)}</span></span></button>`; }).join("")}
-        <button type="button" class="sel-listo" data-accion="cerrar">Listo</button>
+          return `<button type="button" class="opc${on ? " on" : ""}" role="radio" aria-checked="${on}" data-accion="equipo" data-id="${esc(e.id)}"><span class="caja"></span><span>${esc(e.nombre)} <span class="cat">· ${esc(e.categoria)}</span></span></button>`; }).join("")}
       </div>`;
   }
   function pintar() {
@@ -306,7 +306,7 @@ footer a{color:#9CBBFF}
       </div>` + eqs.map(eq => (eqs.length > 1 ? `<div class="eq-tit">${esc(eq.nombre)} · ${esc(eq.categoria)}</div>` : "") + vista(eq)).join("");
   }
   function elegir(ids, arriba) {
-    sel = ids.filter(id => datos.equipos.some(e => e.id === id));
+    sel = ids.filter(id => datos.equipos.some(e => e.id === id)).slice(0, 1);   // un solo equipo
     guardar(RECUERDA, JSON.stringify(sel));
     history.replaceState(null, "", sel.length ? "#" + sel.join(",") : location.pathname);
     pintar();
@@ -320,14 +320,8 @@ footer a{color:#9CBBFF}
     const eq = datos.equipos.find(x => x.id === b.dataset.id);
     const a = b.dataset.accion;
     if (a === "abrir") { abierto = !abierto; pintarSelector(); return; }
-    if (a === "cerrar") { abierto = false; pintarSelector(); return; }
     if (a === "club") { abierto = false; tab = "partidos"; elegir([]); return; }
-    if (a === "equipo") {
-      const i = sel.indexOf(b.dataset.id);
-      elegir(i === -1 ? sel.concat(b.dataset.id) : sel.filter(x => x !== b.dataset.id));
-      const foco = document.querySelector(`.opc[data-id="${CSS.escape(b.dataset.id)}"]`); if (foco) foco.focus();
-      return;
-    }
+    if (a === "equipo") { abierto = false; tab = "partidos"; elegir([b.dataset.id]); return; }
     if (a === "suscribir") { e.preventDefault(); if (eq) suscribir(eq); return; }
     if (a === "compartir" && eq) return compartir(eq);
     if (a === "calendario" && eq) return alCalendario(eq);
@@ -344,7 +338,7 @@ footer a{color:#9CBBFF}
     try { const r = JSON.parse(leer(RECUERDA) || "[]"); recordado = Array.isArray(r) ? r : [String(r)]; } catch (e) { recordado = idsDe(leer(RECUERDA)); }
     const valido = ids => ids.filter(id => d.equipos.some(e => e.id === id));
     const pedido = valido(idsDe(decodeURIComponent(location.hash.slice(1))));
-    sel = pedido.length ? pedido : valido(recordado);
+    sel = (pedido.length ? pedido : valido(recordado)).slice(0, 1);
     pintar();
     const a = new Date(d.actualizado);
     const cuando = a.toLocaleDateString("es-ES", { weekday: "long", day: "numeric", month: "long" }) + " a las " + a.toLocaleTimeString("es-ES", { hour: "2-digit", minute: "2-digit" });

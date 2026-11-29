@@ -67,7 +67,7 @@ main{padding:14px 16px 40px;max-width:560px;margin:0 auto}
 .btns{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:14px}
 .btn{border:0;border-radius:14px;min-height:44px;font-weight:700;font-size:.9rem;color:#fff;display:flex;align-items:center;justify-content:center;gap:6px;cursor:pointer;text-decoration:none;box-shadow:inset 0 1px 0 rgba(255,255,255,.2),0 10px 20px -10px rgba(0,0,0,.7)}
 .b-azul{background:linear-gradient(135deg,#3B67EC,#1B3A8C)}.b-wa{background:#1fa855}
-.nota{color:#FF5C6C;font-size:.8rem;font-weight:600;line-height:1.35;margin:12px 2px 0}
+.nota{color:#FF5C6C;font-size:.8rem;font-weight:600;line-height:1.35;margin:-4px 4px 14px}
 .sub-cab{display:flex;align-items:center;gap:10px;width:100%;padding:12px 12px;margin:0 0 8px;border-radius:14px;border:1px solid var(--borde);background:rgba(7,15,43,.45);font-weight:800;font-size:1.05rem;text-align:left;cursor:pointer}
 .sub-cab .n{min-width:26px;padding:1px 8px;border-radius:999px;background:rgba(245,197,24,.18);color:var(--balon);font-size:.85rem;text-align:center}
 .sub-cab .t{flex:1}
@@ -201,7 +201,6 @@ footer a{color:#9CBBFF}
         <button type="button" class="btn b-azul" data-accion="calendario" data-id="${esc(eq.id)}">📅 A mi calendario</button>
         <button type="button" class="btn b-wa" data-accion="compartir" data-id="${esc(eq.id)}">Compartir</button>
       </div>
-      ${NOTA}
     </div>`;
   }
   // Subsecciones plegables de «Partidos»: se recuerda en el móvil cuáles están abiertas
@@ -223,7 +222,7 @@ footer a{color:#9CBBFF}
         + subseccion("proximos", "Partidos pendientes", eq.partidos.filter(p => !jugado(p)).map(fila), "No hay más partidos programados por ahora.")
       : `<p class="vacio">Todavía no hay partidos. Saldrán cuando el club suba el calendario de la federación.</p>`;
     return tarjetaProximo(eq) + `<div class="card"><div class="et"><span class="ico">🏆</span>Partidos</div>${lista}
-      ${eq.partidos.length ? `<a class="suscribir" href="#" data-accion="suscribir" data-id="${esc(eq.id)}">📲 Tener todos los partidos en mi calendario</a>` + NOTA : ""}</div>`;
+      ${eq.partidos.length ? `<a class="suscribir" href="#" data-accion="suscribir" data-id="${esc(eq.id)}">📲 Tener todos los partidos en mi calendario</a>` : ""}</div>`;
   }
 
   // ---------- Clasificación ----------
@@ -389,7 +388,7 @@ footer a{color:#9CBBFF}
     const vista = tab === "clasif" ? vistaClasificacion : tab === "cuadrante" ? vistaCuadrante : tab === "entrenos" ? vistaEntrenos : vistaPartidos;
     v.innerHTML = `<div class="tabs" role="tablist">
         ${[["partidos", "Partidos"], ["clasif", "Clasificación"], ["cuadrante", "Cuadrante"], ["entrenos", "Entrenos"]].map(([k, t]) => `<button type="button" role="tab" class="tab${tab === k ? " on" : ""}" aria-selected="${tab === k}" data-tab="${k}">${t}</button>`).join("")}
-      </div>` + eqs.map(eq => (eqs.length > 1 ? `<div class="eq-tit">${esc(eq.nombre)} · ${esc(eq.categoria)}</div>` : "") + vista(eq)).join("");
+      </div>` + (tab === "partidos" ? NOTA : "") + eqs.map(eq => (eqs.length > 1 ? `<div class="eq-tit">${esc(eq.nombre)} · ${esc(eq.categoria)}</div>` : "") + vista(eq)).join("");
     ajustarNombres();
   }
   // En la clasificación el nombre del equipo ocupa como mucho 2 líneas: si no cabe, se reduce la letra

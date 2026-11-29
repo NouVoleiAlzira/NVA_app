@@ -14,6 +14,7 @@
 // Los PDF se guardan con la sesión de quien llama, así que los permisos de
 // Storage (RLS) deciden si puede escribir en Calendarios/.
 import { createClient } from "npm:@supabase/supabase-js@2.45.4";
+import { CLAVE_PUBLICA } from "../_shared/claves.ts";
 import { bajarPdf, idenValido, motivoFallo, pausa, rutaPdf } from "../_shared/federacion.ts";
 
 const CORS = {
@@ -40,7 +41,7 @@ Deno.serve(async (req) => {
   if (!idens || typeof idens !== "object" || Array.isArray(idens)) return respuesta(400, { error: "Faltan los iden de los equipos" });
   if (Object.keys(idens).length > MAX_EQUIPOS) return respuesta(400, { error: `Como mucho ${MAX_EQUIPOS} equipos a la vez` });
 
-  const comoUsuario = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_ANON_KEY")!, {
+  const comoUsuario = createClient(Deno.env.get("SUPABASE_URL")!, CLAVE_PUBLICA, {
     global: { headers: { Authorization: req.headers.get("Authorization") ?? "" } },
   });
   const { data: usuario } = await comoUsuario.auth.getUser();

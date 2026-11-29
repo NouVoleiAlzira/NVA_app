@@ -13,6 +13,7 @@
 //   })
 // Respuesta: { id, url } o { error }
 import { createClient } from "npm:@supabase/supabase-js@2.45.4";
+import { CLAVE_PUBLICA } from "../_shared/claves.ts";
 import { ErrorDrive, guardarEnDrive } from "../_shared/drive.ts";
 
 const CORS = {
@@ -36,7 +37,7 @@ Deno.serve(async (req) => {
   if (typeof pdf !== "string" || !pdf || pdf.length > MAX_BASE64) return respuesta(400, { error: "Falta el PDF o es demasiado grande" });
   if (id && (typeof id !== "string" || !/^[\w-]{10,100}$/.test(id))) return respuesta(400, { error: "Id de Drive no válido" });
 
-  const comoUsuario = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_ANON_KEY")!, {
+  const comoUsuario = createClient(Deno.env.get("SUPABASE_URL")!, CLAVE_PUBLICA, {
     global: { headers: { Authorization: req.headers.get("Authorization") ?? "" } },
   });
   const { data: usuario } = await comoUsuario.auth.getUser();

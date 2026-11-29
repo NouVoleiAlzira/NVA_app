@@ -19,6 +19,7 @@
 //     Supabase da 2 s de CPU por llamada y todos en una sola no cabrían.
 //   · a mano para probar ({ ahora: true }), sin mirar el día ni la hora.
 import { createClient } from "npm:@supabase/supabase-js@2.45.4";
+import { CLAVE_PUBLICA, CLAVE_SECRETA, cabecerasPublicas } from "../_shared/claves.ts";
 import { getDocumentProxy } from "npm:unpdf@1.4.0";
 import { jsPDF } from "npm:jspdf@2.5.1";
 import "../_shared/lectura-calendarios.js";
@@ -56,8 +57,7 @@ function respuesta(status: number, body: unknown) {
 }
 
 const URL_BASE = Deno.env.get("SUPABASE_URL")!;
-const ANON = Deno.env.get("SUPABASE_ANON_KEY")!;
-const admin = createClient(URL_BASE, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, { auth: { persistSession: false } });
+const admin = createClient(URL_BASE, CLAVE_SECRETA, { auth: { persistSession: false } });
 
 async function claveTarea(): Promise<string> {
   const { data } = await admin.from("tareas_clave").select("clave").eq("nombre", "actualizar-drive").maybeSingle();
@@ -130,7 +130,7 @@ async function subirEquipo(team: Json, id: string) {
 async function subirAparte(key: string, id: string, clave: string): Promise<{ id: string; url: string }> {
   const r = await fetch(`${URL_BASE}/functions/v1/actualizar-drive`, {
     method: "POST",
-    headers: { Authorization: `Bearer ${ANON}`, "Content-Type": "application/json", "x-clave-tarea": clave },
+    headers: { ...cabecerasPublicas(), "Content-Type": "application/json", "x-clave-tarea": clave },
     body: JSON.stringify({ equipo: key, id }),
     signal: AbortSignal.timeout(90000),
   });

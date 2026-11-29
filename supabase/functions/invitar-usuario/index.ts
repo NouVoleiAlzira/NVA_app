@@ -10,6 +10,7 @@
 // Los equipos no se eligen aquí: son los del entrenador con el mismo nombre
 // en Opciones › Entrenadores y equipos.
 import { createClient } from "npm:@supabase/supabase-js@2.45.4";
+import { CLAVE_PUBLICA, CLAVE_SECRETA } from "../_shared/claves.ts";
 
 const CORS = {
   "Access-Control-Allow-Origin": "*",
@@ -27,8 +28,8 @@ Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: CORS });
 
   const url = Deno.env.get("SUPABASE_URL")!;
-  const anon = Deno.env.get("SUPABASE_ANON_KEY")!;
-  const service = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
+  const anon = CLAVE_PUBLICA;
+  const service = CLAVE_SECRETA;
 
   // Cliente con la sesión de quien llama, para comprobar sus permisos.
   const comoUsuario = createClient(url, anon, {

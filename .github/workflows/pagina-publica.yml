@@ -3,9 +3,10 @@
 # y los calendarios .ics (.github/scripts/pagina-publica.mjs) y los sube al
 # repositorio solo si han cambiado. GitHub Pages la publica sola.
 #
-# Necesita el secreto SUPABASE_SERVICE_ROLE_KEY en este repositorio
-# (Settings › Secrets and variables › Actions). Es la «service_role key»
-# de Supabase (Project Settings › API).
+# Necesita el secreto SUPABASE_SECRET_KEY en este repositorio
+# (Settings › Secrets and variables › Actions): la «secret key» sb_secret_…
+# de Supabase (Project Settings › API Keys). Mientras no exista usa la
+# antigua SUPABASE_SERVICE_ROLE_KEY.
 name: Página pública de partidos
 
 on:
@@ -39,6 +40,7 @@ jobs:
       - name: Generar los datos públicos
         env:
           SUPABASE_URL: https://avsovxrohruariydaned.supabase.co
+          SUPABASE_SECRET_KEY: ${{ secrets.SUPABASE_SECRET_KEY }}
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
         run: node .github/scripts/pagina-publica.mjs
 

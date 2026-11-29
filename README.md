@@ -43,8 +43,9 @@ El propietario cambia todo esto desde **⚙️ Opciones › Usuarios y permisos*
    supabase functions deploy lanzar-tarea
    supabase functions deploy descargar-calendarios
    ```
-7. Rellena `supabase-config.js` con la *Project URL* y la *anon key* (Project Settings › API).
-   La *anon key* es pública. **No** pongas nunca la *service_role*.
+7. Rellena `supabase-config.js` con la *Project URL* y la *publishable key* `sb_publishable_…`
+   (Project Settings › API Keys). Es pública. **No** pongas nunca la *secret key* (`sb_secret_…`)
+   ni la antigua *service_role*.
 
 Los demás usuarios se invitan desde el panel: les llega un email para elegir su contraseña.
 Los equipos de cada entrenador no se eligen al invitar: son los que tenga en **Opciones › Entrenadores y equipos** (el usuario y el entrenador se enlazan por el nombre).
@@ -62,4 +63,4 @@ Configuración:
    - `GITHUB_TOKEN`: un token *fine-grained* de GitHub con permiso **Actions: Read and write** solo sobre `Registro_Entrenamientos`.
    - `TAREAS_REPO` (opcional): `NouVoleiAlzira/Registro_Entrenamientos`.
 2. En GitHub, en `Registro_Entrenamientos` › Settings › Secrets and variables › Actions:
-   - secretos `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, `IG_TOKEN`, `GH_SECRETS_PAT` (guarda el token renovado de Instagram) y `ANTHROPIC_API_KEY` (opcional).
+   - secretos `SUPABASE_URL`, `SUPABASE_SECRET_KEY` (`sb_secret_…`; mientras exista sirve la antigua `SUPABASE_SERVICE_ROLE_KEY`), `IG_TOKEN`, `GH_SECRETS_PAT` (guarda el token renovado de Instagram) y `ANTHROPIC_API_KEY` (opcional).

@@ -17,7 +17,7 @@
 //  Nunca: jugadoras, entrenadores, delegados, correos ni usuarios.
 //
 //  Uso:
-//    SUPABASE_URL=… SUPABASE_SERVICE_ROLE_KEY=… node .github/scripts/pagina-publica.mjs
+//    SUPABASE_URL=… SUPABASE_SECRET_KEY=… node .github/scripts/pagina-publica.mjs
 //    node .github/scripts/pagina-publica.mjs --local <carpeta>   (pruebas: lee <carpeta>/<ruta>)
 // =====================================================================
 import fs from "node:fs";
@@ -29,13 +29,14 @@ const RAIZ = process.cwd();
 const SALIDA = path.join(RAIZ, "partidos");
 const BUCKET = "privado";
 const URL_SB = (process.env.SUPABASE_URL || "https://avsovxrohruariydaned.supabase.co").replace(/\/$/, "");
-const CLAVE = process.env.SUPABASE_SERVICE_ROLE_KEY || "";
+// Clave secreta nueva (sb_secret_…) o, mientras exista, la service_role antigua (eyJ…)
+const CLAVE = process.env.SUPABASE_SECRET_KEY || process.env.SUPABASE_SERVICE_ROLE_KEY || "";
 const iLocal = process.argv.indexOf("--local");
 const LOCAL = iLocal !== -1 ? path.resolve(process.argv[iLocal + 1] || ".") : "";
 const ZONA = "Europe/Madrid";
 
 if (!LOCAL && !CLAVE) {
-  console.error("Falta el secreto SUPABASE_SERVICE_ROLE_KEY (GitHub › Settings › Secrets and variables › Actions).");
+  console.error("Falta el secreto SUPABASE_SECRET_KEY (GitHub › Settings › Secrets and variables › Actions).");
   process.exit(1);
 }
 
@@ -47,7 +48,8 @@ const L = globalThis.nvaCalLectura;
 const R = globalThis.nvaPdfResultados;
 
 // ---------- Lectura de datos ----------
-const cabeceras = () => ({ apikey: CLAVE, Authorization: `Bearer ${CLAVE}` });
+// Las claves nuevas no son JWT: van solo en «apikey». La antigua necesita además «Authorization».
+const cabeceras = () => (CLAVE.startsWith("eyJ") ? { apikey: CLAVE, Authorization: `Bearer ${CLAVE}` } : { apikey: CLAVE });
 async function leerTexto(ruta) {
   if (LOCAL) { const f = path.join(LOCAL, ruta); return fs.existsSync(f) ? fs.readFileSync(f, "utf8") : null; }
   const r = await fetch(`${URL_SB}/rest/v1/archivos?select=contenido&ruta=eq.${encodeURIComponent(ruta)}`, { headers: cabeceras() });

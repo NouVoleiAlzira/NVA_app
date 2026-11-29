@@ -29,6 +29,7 @@
 //                     hasta recibir la imagen (así no se pasa el límite de tiempo).
 //   APP_URL opcional: de dónde leer Equipacion/ (por defecto la app publicada).
 import { createClient } from "npm:@supabase/supabase-js@2.45.4";
+import { CLAVE_PUBLICA } from "../_shared/claves.ts";
 
 const CORS = {
   "Access-Control-Allow-Origin": "*",
@@ -214,7 +215,7 @@ function proveedoresListos() {
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: CORS });
 
-  const comoUsuario = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_ANON_KEY")!, {
+  const comoUsuario = createClient(Deno.env.get("SUPABASE_URL")!, CLAVE_PUBLICA, {
     global: { headers: { Authorization: req.headers.get("Authorization") ?? "" } },
   });
   const { data: usuario } = await comoUsuario.auth.getUser();

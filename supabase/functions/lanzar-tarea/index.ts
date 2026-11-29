@@ -11,6 +11,7 @@
 //   GITHUB_TOKEN  token con permiso «Actions: write» sobre TAREAS_REPO
 //   TAREAS_REPO   repositorio con los workflows (por defecto el repo privado de datos)
 import { createClient } from "npm:@supabase/supabase-js@2.45.4";
+import { CLAVE_PUBLICA } from "../_shared/claves.ts";
 
 const CORS = {
   "Access-Control-Allow-Origin": "*",
@@ -38,7 +39,7 @@ Deno.serve(async (req) => {
   const workflow = WORKFLOWS[ruta];
   if (!workflow) return respuesta(400, { error: "Ruta sin tarea asociada" });
 
-  const comoUsuario = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_ANON_KEY")!, {
+  const comoUsuario = createClient(Deno.env.get("SUPABASE_URL")!, CLAVE_PUBLICA, {
     global: { headers: { Authorization: req.headers.get("Authorization") ?? "" } },
   });
   const { data: usuario } = await comoUsuario.auth.getUser();

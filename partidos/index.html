@@ -68,6 +68,13 @@ main{padding:14px 16px 40px;max-width:560px;margin:0 auto}
 .btn{border:0;border-radius:14px;min-height:44px;font-weight:700;font-size:.9rem;color:#fff;display:flex;align-items:center;justify-content:center;gap:6px;cursor:pointer;text-decoration:none;box-shadow:inset 0 1px 0 rgba(255,255,255,.2),0 10px 20px -10px rgba(0,0,0,.7)}
 .b-azul{background:linear-gradient(135deg,#3B67EC,#1B3A8C)}.b-wa{background:#1fa855}
 .nota{color:#FF5C6C;font-size:.8rem;font-weight:600;line-height:1.35;margin:12px 2px 0}
+.sub-cab{display:flex;align-items:center;gap:10px;width:100%;padding:12px 12px;margin:0 0 8px;border-radius:14px;border:1px solid var(--borde);background:rgba(7,15,43,.45);font-weight:800;font-size:1.05rem;text-align:left;cursor:pointer}
+.sub-cab .n{min-width:26px;padding:1px 8px;border-radius:999px;background:rgba(245,197,24,.18);color:var(--balon);font-size:.85rem;text-align:center}
+.sub-cab .t{flex:1}
+.sub-cab .flecha{color:var(--balon);transition:transform .2s}
+.sub-cab[aria-expanded="true"] .flecha{transform:rotate(180deg)}
+.sub-cab:focus-visible{outline:none;box-shadow:0 0 0 3px rgba(245,197,24,.45)}
+.sub-cuerpo{margin:0 0 10px}
 .suscribir{display:block;text-align:center;margin-top:12px;color:#9CBBFF;font-weight:700;font-size:.88rem;text-decoration:none}
 .p{display:block;width:100%;text-align:left;background:var(--fila);border:1px solid var(--borde);border-radius:14px;padding:10px 12px;margin-bottom:8px}
 button.p{cursor:pointer}
@@ -185,11 +192,25 @@ footer a{color:#9CBBFF}
       ${NOTA}
     </div>`;
   }
+  // Subsecciones plegables de «Partidos»: se recuerda en el móvil cuáles están abiertas
+  const SUBS = "NVA_PUBLICA_SUBS";
+  let subs = { jugados: false, proximos: true };
+  try { subs = Object.assign(subs, JSON.parse(leer(SUBS) || "{}")); } catch (e) {}
+  function subseccion(id, titulo, filas, vacio) {
+    const abierta = !!subs[id];
+    return `<button type="button" class="sub-cab" aria-expanded="${abierta}" data-accion="sub" data-sub="${id}">
+        <span class="t">${titulo}</span><span class="n">${filas.length}</span><span class="flecha" aria-hidden="true">▼</span></button>
+      <div class="sub-cuerpo"${abierta ? "" : " hidden"}>${filas.length ? filas.join("") : `<p class="vacio">${vacio}</p>`}</div>`;
+  }
   function vistaPartidos(eq) {
     const h = hoy();
-    const lista = eq.partidos.length ? eq.partidos.map(p => `<div class="p${p.fecha < h ? " pasado" : ""}">${filaPartido(eq, p, false)}</div>`).join("")
+    const fila = p => `<div class="p${p.fecha < h ? " pasado" : ""}">${filaPartido(eq, p, false)}</div>`;
+    const jugado = p => !!p.res || p.fecha < h;
+    const lista = eq.partidos.length
+      ? subseccion("jugados", "Partidos jugados", eq.partidos.filter(jugado).map(fila), "Todavía no se ha jugado ningún partido.")
+        + subseccion("proximos", "Partidos pendientes", eq.partidos.filter(p => !jugado(p)).map(fila), "No hay más partidos programados por ahora.")
       : `<p class="vacio">Todavía no hay partidos. Saldrán cuando el club suba el calendario de la federación.</p>`;
-    return tarjetaProximo(eq) + `<div class="card"><div class="et"><span class="ico">🏆</span>Todos los partidos</div>${lista}
+    return tarjetaProximo(eq) + `<div class="card"><div class="et"><span class="ico">🏆</span>Partidos</div>${lista}
       ${eq.partidos.length ? `<a class="suscribir" href="#" data-accion="suscribir" data-id="${esc(eq.id)}">📲 Tener todos los partidos en mi calendario</a>` + NOTA : ""}</div>`;
   }
 
@@ -326,6 +347,12 @@ footer a{color:#9CBBFF}
     if (a === "abrir") { abierto = !abierto; pintarSelector(); return; }
     if (a === "club") { abierto = false; tab = "partidos"; elegir([]); return; }
     if (a === "equipo") { abierto = false; tab = "partidos"; elegir([b.dataset.id]); return; }
+    if (a === "sub") {
+      const id = b.dataset.sub, cuerpo = b.nextElementSibling;
+      subs[id] = !subs[id]; guardar(SUBS, JSON.stringify(subs));
+      b.setAttribute("aria-expanded", subs[id]); if (cuerpo) cuerpo.hidden = !subs[id];
+      return;
+    }
     if (a === "suscribir") { e.preventDefault(); if (eq) suscribir(eq); return; }
     if (a === "compartir" && eq) return compartir(eq);
     if (a === "calendario" && eq) return alCalendario(eq);

@@ -46,7 +46,6 @@
     "informes.pdf": ["[data-nva-menu=\"informes.pdf\"]"],
     "informes.fichas": ["#fedFichas"],
     "informes.autorizaciones": ["#fedAutorizaciones"],
-    "informes.drive": ["[data-nva-menu=\"informes.drive\"]"],
     "informes.kilometraje": ["[data-nva-menu=\"informes.kilometraje\"]"],
     "calendario.linea": ["#cpSubHead_tl", "#cpSub_tl"],
     "calendario.avisos": ["#cpSubHead_warn", "#cpSub_warn"],
@@ -59,6 +58,7 @@
     "direccion.consultas": ["[data-nva-menu=\"direccion.consultas\"]"],
     "direccion.horarios": ["[data-nva-menu=\"direccion.horarios\"]"],
     "direccion.registros": ["[data-nva-menu=\"direccion.registros\"]"],
+    "direccion.drive": ["[data-nva-menu=\"direccion.drive\"]"],
     "instagram.reels": ["#igSubHead_reels", "#igSub_reels", "#igSubHead_carrusel", "#igSub_carrusel"],   // el carrusel usa los mismos datos
     "instagram.stories": ["#igSubHead_stories", "#igSub_stories"],
     "instagram.eventos": ["#igSubHead_eventos", "#igSub_eventos"],

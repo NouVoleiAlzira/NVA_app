@@ -165,16 +165,6 @@
       </div>
       </div>
       </div>
-      <div data-nva-menu="informes.drive">
-      <div class="cp-sub-head" id="nvSubHead_drive" role="button" tabindex="0" aria-expanded="true" onclick="nvaToggleSub('drive')" onkeydown="nvaSubKey(event,'drive')">📁 PDFs Resultados en Drive <span class="sec-arrow">▾</span></div>
-      <div class="cp-sub-body" id="nvSub_drive">
-      <div style="display:flex; gap:8px; margin-bottom:12px;">
-        <button class="btn-pdf-mode2" style="flex:1; min-width:0; margin-bottom:0;" onclick="actualizarVinculosDrive()">🔄 Actualizar vínculos</button>
-        <button class="btn-pdf-mode2" style="flex:1; min-width:0; margin-bottom:0;" onclick="verVinculosDrive()">🔗 Ver vínculos</button>
-      </div>
-      <div id="drvProg" class="drv-prog"></div>
-      </div>
-      </div>
     </div>
 
     <!-- ===== Sección plegable: Tablón de Consultas ===== -->
@@ -253,6 +243,17 @@
       <button class="btn-pdf-mode2" style="flex:1; min-width:0; margin-bottom:0;" onclick="openDeselPartidos()">🚫 Deselección partidos</button>
     </div>
     <button class="btn-pdf-mode2" style="margin-bottom:0;" onclick="openDeselEquipos()">🚫 Deselección equipos</button>
+    </div>
+    </div>
+
+    <div data-nva-menu="direccion.drive">
+    <div class="cp-sub-head" id="nvSubHead_drive" role="button" tabindex="0" aria-expanded="true" onclick="nvaToggleSub('drive')" onkeydown="nvaSubKey(event,'drive')">📁 PDFs Resultados en Drive <span class="sec-arrow">▾</span></div>
+    <div class="cp-sub-body" id="nvSub_drive">
+    <div style="display:flex; gap:8px; margin-bottom:12px;">
+      <button class="btn-pdf-mode2" style="flex:1; min-width:0; margin-bottom:0;" onclick="actualizarVinculosDrive()">🔄 Actualizar vínculos</button>
+      <button class="btn-pdf-mode2" style="flex:1; min-width:0; margin-bottom:0;" onclick="verVinculosDrive()">🔗 Ver vínculos</button>
+    </div>
+    <div id="drvProg" class="drv-prog"></div>
     </div>
     </div>
     </div>

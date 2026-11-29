@@ -161,9 +161,32 @@ async function clasificacion(key, fed, team) {
   if (!filas.length) return null;
   const propio = R.equipoPropio(key, filas.map(f => f.nombre), fed, team);
   return {
+    lineas,
     liga: d.titulo || "", fecha: d.impreso || "",
     filas: filas.map(f => ({ pos: f.pos, nombre: f.nombre, pj: f.pj, pg: f.pg, pp: f.pp, pts: f.pts, propio: f.nombre === propio || undefined }))
   };
+}
+
+// ---------- Cuadrante: el PDF «Partidos y Resultados» del equipo (el mismo que se sube a Drive) ----------
+// Se dibuja con el código compartido pdf-resultados.js. El nombre del archivo lleva una huella de
+// sus datos: solo se crea uno nuevo cuando cambian (así no hay un commit en cada ejecución).
+let jsPDF = null, LOGO_PDF = null;
+const cuadrantesUsados = new Set();
+async function cuadrante(id, key, lineas, fed, team) {
+  const huella = crypto.createHash("sha1").update(JSON.stringify([lineas, fed || "", team.name || "", team.category || ""])).digest("hex").slice(0, 10);
+  const nombre = `cuadrantes/${id}-${huella}.pdf`;
+  cuadrantesUsados.add(path.basename(nombre));
+  const f = path.join(SALIDA, nombre);
+  if (fs.existsSync(f)) return nombre;
+  if (!jsPDF) ({ jsPDF } = await import("jspdf"));
+  if (LOGO_PDF === null) {
+    const m = fs.readFileSync(path.join(RAIZ, "supabase/functions/_shared/logo-pdf.ts"), "utf8").match(/"(data:image\/png;base64,[^"]+)"/);
+    LOGO_PDF = m ? m[1] : "";
+  }
+  const pdf = R.pdfDeEquipo(jsPDF, key, lineas, LOGO_PDF || null, { fed, team });
+  fs.mkdirSync(path.dirname(f), { recursive: true });
+  fs.writeFileSync(f, Buffer.from(pdf.output("arraybuffer")));
+  return nombre;
 }
 
 // ---------- Calendario .ics de cada equipo (para suscribirse) ----------
@@ -284,10 +307,21 @@ async function main() {
     }
 
     if (!partidos.length) continue;   // solo los equipos que compiten (Vic, 2026-11-29)
+
+    // Cuadrante (si el PDF de la federación no se puede leer, se mantiene el anterior)
+    let cuad = "";
+    try { if (clasif && clasif.lineas) cuad = await cuadrante(id, key, clasif.lineas, datosCp.fedName, team); }
+    catch (e) { console.warn(`${key}: no se pudo crear el cuadrante (${e.message})`); }
+    if (!cuad) {
+      const viejo = anterior && (anterior.equipos || []).find(x => x.id === id);
+      if (viejo && viejo.cuadrante && fs.existsSync(path.join(SALIDA, viejo.cuadrante))) { cuad = viejo.cuadrante; cuadrantesUsados.add(path.basename(cuad)); }
+    }
+    if (clasif) delete clasif.lineas;
+
     equipos.push({
       id, nombre, categoria,
       escudo: fichaNva ? await escudo(fichaNva.escudo) : "",
-      partidos, clasificacion: clasif, entrenos, anulados
+      partidos, clasificacion: clasif, cuadrante: cuad, entrenos, anulados
     });
   }
 
@@ -307,6 +341,8 @@ async function main() {
     if (viejo !== t.replace(/DTSTAMP:\S+/g, "")) fs.writeFileSync(f, t); });
   for (const n of fs.readdirSync(path.join(SALIDA, "ics"))) if (!icsUsados.has(n)) fs.unlinkSync(path.join(SALIDA, "ics", n));
   const escUsados = new Set([...escudosUsados.values()].filter(Boolean).map(n => path.basename(n)));
+  const dirCua = path.join(SALIDA, "cuadrantes");
+  if (fs.existsSync(dirCua)) for (const n of fs.readdirSync(dirCua)) if (!cuadrantesUsados.has(n)) fs.unlinkSync(path.join(dirCua, n));
   const dirEsc = path.join(SALIDA, "escudos");
   if (fs.existsSync(dirEsc)) for (const n of fs.readdirSync(dirEsc)) if (!escUsados.has(n)) fs.unlinkSync(path.join(dirEsc, n));
 }

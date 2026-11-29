@@ -146,7 +146,8 @@
   // Botón «Deshacer» en los cambios de anulación (anulaciones.js)
   let porId = {};
   function deshacerHtml(e) {
-    if (!e.extra || !e.extra.deshacer) return "";
+    // El id va dentro de onclick: solo letras y números (los crea registrar())
+    if (!e.extra || !e.extra.deshacer || !/^[A-Za-z0-9]{1,40}$/.test(String(e.id || ""))) return "";
     porId[e.id] = e;
     if (window.nvaAccionDeshecha && window.nvaAccionDeshecha(e.id)) return '<div class="hist-deshecho">↩ Deshecho</div>';
     return `<button class="hist-deshacer" onclick="histDeshacer('${e.id}')">↩ Deshacer</button>`;

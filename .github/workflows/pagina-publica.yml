@@ -34,8 +34,8 @@ jobs:
         with:
           node-version: 22
 
-      - name: Instalar el lector de PDF
-        run: npm install --no-save --no-package-lock unpdf@1.4.0
+      - name: Instalar el lector y el generador de PDF
+        run: npm install --no-save --no-package-lock unpdf@1.4.0 jspdf@2.5.1
 
       - name: Generar los datos públicos
         env:

@@ -221,7 +221,7 @@
       // instalada) no hay gesto de «tirar para recargar»; así vale igual en
       // iOS, Android y ordenador.
       header.addEventListener("click", e => {
-        if (e.target.closest("button, .network-badge")) return;
+        if (e.target.closest("button, a, .network-badge")) return;
         play();
         recargarTrasAnimacion();
       });

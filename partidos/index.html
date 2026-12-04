@@ -119,6 +119,12 @@ tr.yo td:first-child{border-radius:10px 0 0 10px}tr.yo td:last-child{border-radi
 .pos{display:inline-grid;place-items:center;width:24px;height:24px;border-radius:7px;background:rgba(255,255,255,.08);font-weight:800}
 .leyenda{color:var(--txt-2);font-size:.78rem;margin-top:10px}
 .semana{color:var(--txt-2);font-weight:600;font-size:.85rem;margin:-4px 0 10px}
+.sem-nav{display:flex;align-items:center;gap:8px;margin:-2px 0 10px}
+.sem-nav .semana{flex:1;margin:0;text-align:center;line-height:1.25}
+.sem-nav .semana small{display:block;color:var(--balon);font-size:.75rem;font-weight:700;letter-spacing:.03em;text-transform:uppercase}
+.sem-btn{flex:none;width:42px;height:42px;border-radius:12px;border:1px solid var(--borde);background:rgba(7,15,43,.45);color:var(--balon);font-size:1.35rem;font-weight:800;line-height:1;cursor:pointer;display:grid;place-items:center}
+.sem-btn:disabled{opacity:.3;cursor:default}
+.sem-btn:focus-visible{outline:none;box-shadow:0 0 0 3px rgba(245,197,24,.45)}
 .dia{display:flex;gap:12px;align-items:center;padding:10px 12px;background:var(--fila);border:1px solid var(--borde);border-radius:14px;margin-bottom:8px}
 .dia .d{width:46px;flex:none;text-align:center;font-family:BC,"Arial Narrow",sans-serif;font-weight:800;font-size:1.05rem;line-height:1}
 .dia .d small{display:block;font-family:Barlow,sans-serif;font-weight:600;font-size:.72rem;color:var(--txt-2);margin-top:3px}
@@ -164,6 +170,8 @@ footer a{color:#9CBBFF}
   const guardar = (k, v) => { try { localStorage.setItem(k, v); } catch (e) {} };
 
   let datos = null, sel = [], tab = "partidos", abierto = false;
+  let semana = 0;   // Entrenos: 0 = esta semana, 1 = la siguiente… (hasta MAX_SEMANAS)
+  const MAX_SEMANAS = 8;   // el workflow publica las anulaciones de los próximos 70 días
 
   // ---------- Partidos ----------
   const ganado = p => p.res ? (p.casa ? p.res.l > p.res.v : p.res.v > p.res.l) : null;
@@ -299,15 +307,23 @@ footer a{color:#9CBBFF}
     return iso(d);
   }
   function vistaEntrenos(eq) {
-    const lun = lunesSemana(), vie = sumar(lun, 4);
-    const tit = `Semana del ${fecha(lun).getDate()} de ${MESES[fecha(lun).getMonth()]} al ${fecha(vie).getDate()} de ${MESES[fecha(vie).getMonth()]}`;
+    const lun = sumar(lunesSemana(), semana * 7), vie = sumar(lun, 4);
+    const ml = MESES[fecha(lun).getMonth()], mv = MESES[fecha(vie).getMonth()];
+    const tit = ml === mv ? `Del ${fecha(lun).getDate()} al ${fecha(vie).getDate()} de ${mv}`
+      : `Del ${fecha(lun).getDate()} de ${ml} al ${fecha(vie).getDate()} de ${mv}`;
     if (!eq.entrenos.length) return `<div class="card"><div class="et"><span class="ico">🗓️</span>Entrenos</div><p class="vacio">Este equipo no tiene horario de entrenamientos publicado.</p></div>`;
     const filas = eq.entrenos.map(t => {
       const f = sumar(lun, t.dia - 1), a = (eq.anulados || {})[f];
       return `<div class="dia${a ? " x" : ""}"><div class="d">${DIAS_C[(t.dia) % 7].toUpperCase()}<small>${fecha(f).getDate()}/${fecha(f).getMonth() + 1}</small></div>
         <div><div class="h">${esc(t.ini)} - ${esc(t.fin)}</div><div class="c">${esc(t.lugar)}</div>${a ? `<span class="anul">🚫 Anulado · ${motivo(a)}</span>` : ""}</div></div>`;
     }).join("");
-    return `<div class="card"><div class="et"><span class="ico">🗓️</span>Entrenos</div><div class="semana">${esc(tit)}</div>${filas}</div>`;
+    const cual = semana === 0 ? "Esta semana" : semana === 1 ? "Próxima semana" : `Dentro de ${semana} semanas`;
+    const nav = `<div class="sem-nav">
+        <button type="button" class="sem-btn" data-accion="semana" data-paso="-1" aria-label="Semana anterior"${semana <= 0 ? " disabled" : ""}>‹</button>
+        <div class="semana" aria-live="polite"><small>${cual}</small>${esc(tit)}</div>
+        <button type="button" class="sem-btn" data-accion="semana" data-paso="1" aria-label="Semana siguiente"${semana >= MAX_SEMANAS ? " disabled" : ""}>›</button>
+      </div>`;
+    return `<div class="card"><div class="et"><span class="ico">🗓️</span>Entrenos</div>${nav}${filas}</div>`;
   }
 
   // ---------- Todo el club ----------
@@ -423,13 +439,14 @@ footer a{color:#9CBBFF}
     const a = b.dataset.accion;
     if (a === "abrir") { abierto = !abierto; pintarSelector(); return; }
     if (a === "club") { abierto = false; tab = "partidos"; elegir([]); return; }
-    if (a === "equipo") { abierto = false; tab = "partidos"; elegir([b.dataset.id]); return; }
+    if (a === "equipo") { abierto = false; tab = "partidos"; semana = 0; elegir([b.dataset.id]); return; }
     if (a === "sub") {
       const id = b.dataset.sub, cuerpo = b.nextElementSibling;
       subs[id] = !subs[id]; guardar(SUBS, JSON.stringify(subs));
       b.setAttribute("aria-expanded", subs[id]); if (cuerpo) cuerpo.hidden = !subs[id];
       return;
     }
+    if (a === "semana") { semana = Math.max(0, Math.min(MAX_SEMANAS, semana + Number(b.dataset.paso || 0))); pintar(); return; }
     if (a === "suscribir") { e.preventDefault(); if (eq) suscribir(eq); return; }
     if (a === "compartir" && eq) return compartir(eq);
     if (a === "calendario" && eq) return alCalendario(eq);

@@ -245,5 +245,41 @@
   window.openDeselEquipos = function () { document.getElementById("modalDeselEquipos").classList.add("active"); pintarEquipos(); };
   window.closeDeselEquipos = function () { document.getElementById("modalDeselEquipos").classList.remove("active"); };
 
+  // «Actualizar página pública»: relanza ya la tarea que genera
+  // https://nouvoleialzira.github.io/NVA_app/partidos/ (horarios de entrenamiento,
+  // partidos, anulaciones…) en vez de esperar a las 08:15, 14:15 o 21:15.
+  // El token de GitHub está en el servidor (función lanzar-tarea), nunca aquí.
+  let lanzandoPublica = false;
+  window.nvaActualizarPaginaPublica = async function () {
+    if (lanzandoPublica) return;
+    const sb = window.nva && window.nva.cliente;
+    if (!sb || !navigator.onLine) { nvaAviso("Sin conexión: no se puede actualizar la página pública ahora."); return; }
+    if (typeof offlineQueue !== "undefined" && offlineQueue.length) {
+      nvaAviso("Hay cambios guardándose todavía. Espera unos segundos a que se suban y vuelve a pulsar.");
+      return;
+    }
+    const btn = document.getElementById("btnPaginaPublicaAct");
+    lanzandoPublica = true;
+    if (btn) { btn.disabled = true; btn.dataset.txt = btn.innerHTML; btn.innerHTML = "⏳ Actualizando..."; }
+    let msg;
+    try {
+      const { error } = await sb.functions.invoke("lanzar-tarea", { body: { ruta: "PaginaPublica" } });
+      if (error) {
+        let motivo = error.message || String(error);
+        try { motivo = (await error.context.json()).error || motivo; } catch (e) { /* sin detalle */ }
+        msg = "No se ha podido actualizar la página pública: " + motivo + ".";
+      } else {
+        msg = "✅ Actualizando la página pública.\n\nEn 2 o 3 minutos tendrá los horarios de entrenamiento, partidos y anulaciones de ahora. Si la tienes abierta, recárgala.";
+      }
+    } catch (e) {
+      console.error(e);
+      msg = "No se ha podido actualizar la página pública: error de conexión.";
+    } finally {
+      lanzandoPublica = false;
+      if (btn) { btn.disabled = false; btn.innerHTML = btn.dataset.txt || btn.innerHTML; }
+    }
+    nvaAviso(msg);
+  };
+
   window.addEventListener("load", () => setTimeout(cargar, 800));
 })();

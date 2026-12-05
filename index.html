@@ -726,7 +726,7 @@
         <div class="modal-title">📆 Calendario de encuentros</div>
         <button class="hist-cerrar" onclick="icsCerrar()" aria-label="Cerrar">✕</button>
       </div>
-      <p class="hist-estado">Marca los equipos y descarga un archivo .ics con sus partidos para importarlo en Google Calendar, Outlook o el calendario del móvil.</p>
+      <p class="hist-estado">Marca los equipos. Con <b>📲 Suscribirse</b> el calendario (Outlook, Google, móvil) se actualiza solo cuando cambia un partido. El archivo .ics descargado es una copia fija: no recoge los cambios.</p>
       <div class="av-semanas">
         <button class="hist-chip ics-per on" data-p="proximos" onclick="icsPeriodo('proximos')">Desde hoy</button>
         <button class="hist-chip ics-per" data-p="todo" onclick="icsPeriodo('todo')">Toda la temporada</button>
@@ -737,16 +737,16 @@
       </div>
       <div class="hist-list" id="icsEquipos"></div>
       <p class="hist-estado" id="icsEstado" style="margin-top:6px;"></p>
+      <button class="btn-pdf-mode2" id="icsBtnSuscribir" style="width:100%; margin-bottom:8px;" onclick="icsSuscribir()">📲 Suscribirse (se actualiza solo)</button>
       <div style="display:flex; gap:8px;">
         <button class="btn-pdf-mode2" id="icsBtnDescargar" style="flex:1; min-width:0; margin-bottom:0;" onclick="icsDescargar()">⬇️ Descargar .ics</button>
         <button class="btn-pdf-mode" id="icsBtnCompartir" style="flex:1; min-width:0; margin-bottom:0;" onclick="icsCompartir()" hidden>📤 Compartir</button>
       </div>
       <details class="ics-ayuda">
-        <summary>¿Cómo se importa?</summary>
-        <p><b>Google Calendar</b> (desde el ordenador): calendar.google.com › ⚙️ Configuración › Importar y exportar › Importar, elige el archivo y el calendario.</p>
-        <p><b>Outlook</b>: Calendario › Agregar calendario › Cargar desde archivo (en Outlook de escritorio: Archivo › Abrir › Importar).</p>
-        <p><b>iPhone / Android</b>: abre el archivo descargado y pulsa «Añadir» o elige el calendario.</p>
-        <p>Si vuelves a importar un archivo nuevo, los partidos que ya estaban se actualizan (cambios de hora o de fecha) en vez de duplicarse.</p>
+        <summary>¿Suscribirse o descargar?</summary>
+        <p><b>📲 Suscribirse</b>: da un enlace fijo de la página pública. Outlook, Google o el móvil lo revisan cada pocas horas y mueven, cambian o marcan como anulados los partidos solos. Al pulsarlo salen los pasos para cada calendario.</p>
+        <p><b>⬇️ Descargar .ics</b>: copia los partidos tal como están hoy. Si luego cambia un partido, Outlook no borra el antiguo al importar otro archivo: para eso, mejor suscribirse.</p>
+        <p>Si ya importaste un archivo antes, borra esos partidos (o ese calendario) para no tenerlos repetidos.</p>
       </details>
     </div>
   </div>
@@ -1064,6 +1064,7 @@
 <script src="carga-avisos.js" defer></script>
 <script src="partidos-semana.js" defer></script>
 <script src="calendario-ics.js" defer></script>
+<script src="suscribir-calendario.js" defer></script>
 <script src="cuadrante-pdf.js" defer></script>
 <script src="drive-pdfs.js" defer></script>
 <script src="fichas-federacion.js" defer></script>

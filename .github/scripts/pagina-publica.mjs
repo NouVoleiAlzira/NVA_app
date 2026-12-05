@@ -192,17 +192,18 @@ async function cuadrante(id, key, lineas, fed, team) {
 // ---------- Calendario .ics de cada equipo (para suscribirse) ----------
 const icsTxt = s => String(s || "").replace(/\\/g, "\\\\").replace(/;/g, "\\;").replace(/,/g, "\\,").replace(/\n/g, "\\n");
 const plegar = l => { const out = []; while (l.length > 74) { out.push(l.slice(0, 74)); l = " " + l.slice(74); } out.push(l); return out.join("\r\n"); };
-function ics(eq) {
+// Un calendario con nombre y partidos [{ eq, p }]; con conCategoria el título lleva la categoría (calendario de todo el club)
+function ics(nombreCal, lista, conCategoria) {
   const ahora = new Date().toISOString().replace(/[-:]/g, "").replace(/\.\d+Z$/, "Z");
   const lineas = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//Nou Volei Alzira//Partidos//ES", "CALSCALE:GREGORIAN", "METHOD:PUBLISH",
-    "X-WR-CALNAME:" + icsTxt(`${eq.nombre} · ${eq.categoria}`), "X-WR-TIMEZONE:Europe/Madrid", "REFRESH-INTERVAL;VALUE=DURATION:PT6H", "X-PUBLISHED-TTL:PT6H",
+    "X-WR-CALNAME:" + icsTxt(nombreCal), "X-WR-TIMEZONE:Europe/Madrid", "REFRESH-INTERVAL;VALUE=DURATION:PT6H", "X-PUBLISHED-TTL:PT6H",
     "BEGIN:VTIMEZONE", "TZID:Europe/Madrid",
     "BEGIN:DAYLIGHT", "TZOFFSETFROM:+0100", "TZOFFSETTO:+0200", "TZNAME:CEST", "DTSTART:19700329T020000", "RRULE:FREQ=YEARLY;BYMONTH=3;BYDAY=-1SU", "END:DAYLIGHT",
     "BEGIN:STANDARD", "TZOFFSETFROM:+0200", "TZOFFSETTO:+0100", "TZNAME:CET", "DTSTART:19701025T030000", "RRULE:FREQ=YEARLY;BYMONTH=10;BYDAY=-1SU", "END:STANDARD",
     "END:VTIMEZONE"];
-  eq.partidos.forEach(p => {
+  lista.forEach(({ eq, p }) => {
     const f = p.fecha.replace(/-/g, "");
-    const titulo = (p.anulado ? "ANULADO · " : "") + `${p.local} - ${p.visitante}` + (p.res ? ` (${p.res.l}-${p.res.v})` : "");
+    const titulo = (p.anulado ? "ANULADO · " : "") + (conCategoria && eq.categoria ? eq.categoria + " · " : "") + `${p.local} - ${p.visitante}` + (p.res ? ` (${p.res.l}-${p.res.v})` : "");
     lineas.push("BEGIN:VEVENT", "UID:" + crypto.createHash("sha1").update(eq.id + "|" + p.fecha + "|" + p.rival).digest("hex") + "@nva-partidos", "DTSTAMP:" + ahora);
     if (p.hora) {
       const [h, m] = p.hora.split(":").map(Number), fin = h * 60 + m + 120;
@@ -211,13 +212,26 @@ function ics(eq) {
     } else lineas.push(`DTSTART;VALUE=DATE:${f}`, `DTEND;VALUE=DATE:${sumarDias(p.fecha, 1).replace(/-/g, "")}`);
     lineas.push("SUMMARY:" + icsTxt("🏐 " + titulo));
     if (p.campo) lineas.push("LOCATION:" + icsTxt(p.campo));
-    lineas.push("DESCRIPTION:" + icsTxt([p.jornada ? "Jornada " + p.jornada : "", p.hora ? "" : "Hora por confirmar", p.anulado ? "Anulado: " + p.anulado : ""].filter(Boolean).join("\n")));
+    lineas.push("DESCRIPTION:" + icsTxt([conCategoria ? `${eq.nombre} · ${eq.categoria}` : "", p.jornada ? "Jornada " + p.jornada : "", p.hora ? "" : "Hora por confirmar", p.anulado ? "Anulado: " + p.anulado : ""].filter(Boolean).join("\n")));
     if (p.anulado) lineas.push("STATUS:CANCELLED");
     lineas.push("END:VEVENT");
   });
   lineas.push("END:VCALENDAR");
   return lineas.map(plegar).join("\r\n") + "\r\n";
 }
+// Todos los partidos del club; un partido entre dos equipos del club sale una sola vez (el del equipo local)
+function partidosClub(equipos) {
+  const out = [], vistos = new Set();
+  equipos.forEach(eq => eq.partidos.forEach(p => out.push({ eq, p })));
+  out.sort((a, b) => Number(b.p.casa) - Number(a.p.casa));
+  return out.filter(({ p }) => {
+    const k = [p.fecha, p.hora, sinAcentos(p.local).toLowerCase(), sinAcentos(p.visitante).toLowerCase()].join("|");
+    if (vistos.has(k)) return false;
+    vistos.add(k); return true;
+  }).sort((a, b) => (a.p.fecha + (a.p.hora || "99")).localeCompare(b.p.fecha + (b.p.hora || "99")));
+}
+
+const ICS_CLUB = "todo-el-club.ics";
 
 // ---------- Principal ----------
 async function main() {
@@ -254,7 +268,8 @@ async function main() {
   try { anterior = JSON.parse(fs.readFileSync(archivo, "utf8")); } catch (e) {}
 
   const equipos = [];
-  const ids = new Set();
+  const ids = new Set(["todo-el-club"]);
+  const claveDe = new Map();   // id publicado › clave del equipo en la app
   for (const [key, team] of vistos) {
     const fichaNva = clubNva.find(f => f.key === key);
     const nombre = (fichaNva && fichaNva.equipo) || team.name || key;
@@ -262,6 +277,7 @@ async function main() {
     let id = slug(`${nombre} ${categoria}`);
     while (ids.has(id)) id += "-2";
     ids.add(id);
+    claveDe.set(id, key);
 
     // Partidos
     const datosCp = (cp.teams || {})[key] || {};
@@ -335,10 +351,17 @@ async function main() {
     console.log(`datos.json: ${equipos.length} equipos, ${equipos.reduce((n, e) => n + e.partidos.length, 0)} partidos.`);
   }
   // Calendarios .ics y limpieza de escudos y calendarios que ya no se usan
-  const icsUsados = new Set();
-  equipos.forEach(e => { const n = e.id + ".ics"; icsUsados.add(n); const f = path.join(SALIDA, "ics", n); const t = ics(e);
+  // (enlaces fijos para suscribirse: uno por equipo y todo-el-club.ics; calendarios.json los lista para la app)
+  const icsUsados = new Set(["calendarios.json"]);
+  const escribirIcs = (n, t) => { icsUsados.add(n); const f = path.join(SALIDA, "ics", n);
     const viejo = fs.existsSync(f) ? fs.readFileSync(f, "utf8").replace(/DTSTAMP:\S+/g, "") : "";
-    if (viejo !== t.replace(/DTSTAMP:\S+/g, "")) fs.writeFileSync(f, t); });
+    if (viejo !== t.replace(/DTSTAMP:\S+/g, "")) fs.writeFileSync(f, t); };
+  const conPartidos = equipos.filter(e => e.partidos.length);
+  equipos.forEach(e => escribirIcs(e.id + ".ics", ics(`${e.nombre} · ${e.categoria}`, e.partidos.map(p => ({ eq: e, p })), false)));
+  escribirIcs(ICS_CLUB, ics("Nou Vòlei Alzira · Partidos", partidosClub(conPartidos), true));
+  const indice = JSON.stringify({ club: ICS_CLUB, equipos: conPartidos.map(e => ({ clave: claveDe.get(e.id), id: e.id, nombre: `${e.nombre} · ${e.categoria}`, archivo: e.id + ".ics" })) }, null, 1) + "\n";
+  const fIndice = path.join(SALIDA, "ics", "calendarios.json");
+  if (!fs.existsSync(fIndice) || fs.readFileSync(fIndice, "utf8") !== indice) fs.writeFileSync(fIndice, indice);
   for (const n of fs.readdirSync(path.join(SALIDA, "ics"))) if (!icsUsados.has(n)) fs.unlinkSync(path.join(SALIDA, "ics", n));
   const escUsados = new Set([...escudosUsados.values()].filter(Boolean).map(n => path.basename(n)));
   const dirCua = path.join(SALIDA, "cuadrantes");

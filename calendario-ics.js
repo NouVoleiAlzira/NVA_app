@@ -228,7 +228,8 @@
     const eqs = indice.equipos || [];
     const cals = [{ id: "todo-el-club", nombre: "⭐ Todo el club", url: new URL(indice.club || "todo-el-club.ics", base).href }]
       .concat(eqs.map(e => ({ id: e.id, nombre: e.nombre, url: new URL(e.archivo, base).href })));
-    const keys = elegidos(), todos = equipos();
+    const todos = equipos(), enVentana = document.querySelector("#icsEquipos input");
+    const keys = enVentana ? elegidos() : (cargarSel() || []).filter(k => todos.includes(k));   // desde la subsección: los últimos elegidos
     const marcados = !keys.length || keys.length === todos.length ? ["todo-el-club"]
       : keys.map(k => (eqs.find(e => e.clave === k) || {}).id).filter(Boolean);
     const faltan = keys.length === todos.length ? [] : keys.filter(k => !eqs.some(e => e.clave === k));

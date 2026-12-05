@@ -203,8 +203,9 @@
       <div class="cp-sub-body" id="cpSub_prog"><div id="cpProg" class="cp-prog"></div></div>
       <div class="cp-sub-head" id="cpSubHead_ics" role="button" tabindex="0" aria-expanded="true" onclick="cpToggleSub('ics')" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();cpToggleSub('ics');}">📆 Calendario de encuentros para Outlook <span class="sec-arrow">▾</span></div>
       <div class="cp-sub-body" id="cpSub_ics"><div class="cp-ics">
-        <p class="cp-ics-txt">Elige equipos y descarga sus partidos en un archivo .ics para Google Calendar, Outlook o el móvil.</p>
-        <button class="btn-pdf-mode2" style="margin-bottom:0;" onclick="icsAbrir()">📆 Exportar partidos a Google / Outlook (.ics)</button>
+        <p class="cp-ics-txt">Suscríbete a los equipos que quieras y tu calendario (Outlook, Google o el móvil) se actualizará solo cuando cambie un partido. Al pulsar salen los pasos para cada calendario.</p>
+        <button class="btn-pdf-mode2" style="margin-bottom:8px;" onclick="icsSuscribir()">📲 Suscribirse a los partidos (se actualiza solo)</button>
+        <button class="btn-pdf-mode" style="margin-bottom:0;" onclick="icsAbrir()">⬇️ Descargar archivo .ics (copia fija, no se actualiza)</button>
       </div></div>
       <input type="file" id="cpFileInput" accept="application/pdf,.pdf" style="display:none;">
     </div>

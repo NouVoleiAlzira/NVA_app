@@ -149,6 +149,7 @@ footer a{color:#9CBBFF}
   <div id="vista"><p class="vacio">Cargando…</p></div>
   <footer id="pie"></footer>
 </main>
+<script src="../suscribir-calendario.js" defer></script>
 <script>
 (function () {
   "use strict";
@@ -235,7 +236,7 @@ footer a{color:#9CBBFF}
         + subseccion("proximos", "Partidos pendientes", eq.partidos.filter(p => !jugado(p)).map(fila), "No hay más partidos programados por ahora.")
       : `<p class="vacio">Todavía no hay partidos. Saldrán cuando el club suba el calendario de la federación.</p>`;
     return tarjetaProximo(eq) + `<div class="card"><div class="et"><span class="ico">🏆</span>Partidos</div>${lista}
-      ${eq.partidos.length ? `<a class="suscribir" href="#" data-accion="suscribir" data-id="${esc(eq.id)}">📲 Tener todos los partidos en mi calendario</a>` : ""}</div>`;
+      ${eq.partidos.length ? `<a class="suscribir" href="#" data-accion="suscribir" data-id="${esc(eq.id)}">📲 Suscribirme: todos los partidos en mi calendario</a>` : ""}</div>`;
   }
 
   // ---------- Clasificación ----------
@@ -345,7 +346,8 @@ footer a{color:#9CBBFF}
     return `<div class="card"><div class="et"><span class="ico">⭐</span>Este fin de semana</div>
         ${ahora.length ? ahora.map(fila).join("") : `<p class="vacio">No hay partidos del club este fin de semana.</p>`}</div>
       <div class="card"><div class="et"><span class="ico">🏆</span>Resultados del finde pasado</div>
-        ${antes.length ? antes.map(fila).join("") : `<p class="vacio">No hay resultados del fin de semana pasado.</p>`}</div>`;
+        ${antes.length ? antes.map(fila).join("") : `<p class="vacio">No hay resultados del fin de semana pasado.</p>`}
+        <a class="suscribir" href="#" data-accion="suscribir-club">📲 Suscribirme: todos los partidos del club en mi calendario</a></div>`;
   }
 
   // ---------- Botones ----------
@@ -380,11 +382,12 @@ footer a{color:#9CBBFF}
     document.body.appendChild(a); a.click(); a.remove();
     setTimeout(() => URL.revokeObjectURL(url), 4000);
   }
-  function suscribir(eq) {   // calendario del equipo que se actualiza solo
-    const https = new URL("ics/" + eq.id + ".ics", location.href).href;
-    const webcal = https.replace(/^https?:/, "webcal:");
-    if (/android/i.test(navigator.userAgent)) window.open("https://calendar.google.com/calendar/render?cid=" + encodeURIComponent(webcal), "_blank", "noopener");
-    else location.href = webcal;
+  // Suscripción: enlace fijo que el calendario del móvil u Outlook revisa solo (ventana con los pasos en ../suscribir-calendario.js)
+  const urlIcs = archivo => new URL("ics/" + archivo, location.href).href;
+  function suscribir(eq) {
+    const cal = eq ? { nombre: `${eq.nombre} · ${eq.categoria}`, url: urlIcs(eq.id + ".ics") } : { nombre: "Todo el club", url: urlIcs("todo-el-club.ics") };
+    if (window.nvaSuscribirCalendario) window.nvaSuscribirCalendario([cal]);
+    else location.href = cal.url.replace(/^https?:/, "webcal:");
   }
 
   // ---------- Pintado ----------
@@ -448,6 +451,7 @@ footer a{color:#9CBBFF}
     }
     if (a === "semana") { semana = Math.max(0, Math.min(MAX_SEMANAS, semana + Number(b.dataset.paso || 0))); pintar(); return; }
     if (a === "suscribir") { e.preventDefault(); if (eq) suscribir(eq); return; }
+    if (a === "suscribir-club") { e.preventDefault(); suscribir(null); return; }
     if (a === "compartir" && eq) return compartir(eq);
     if (a === "calendario" && eq) return alCalendario(eq);
     if (b.dataset.tab) { tab = b.dataset.tab; pintar(); return; }

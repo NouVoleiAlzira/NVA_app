@@ -214,6 +214,29 @@
     document.body.appendChild(a); a.click(); a.remove();
     setTimeout(() => URL.revokeObjectURL(url), 60000);
   };
+  // Suscribirse: enlaces fijos de la página pública (partidos/ics/, los publica pagina-publica.yml).
+  // calendarios.json dice qué archivo es de cada equipo. Sin equipos marcados, o con todos, el de todo el club.
+  window.icsSuscribir = async function () {
+    const base = new URL("partidos/ics/", document.baseURI);
+    let indice = null;
+    try {
+      const r = await fetch(new URL("calendarios.json", base), { cache: "no-cache" });
+      if (r.ok) indice = await r.json();
+    } catch (e) {}
+    if (!indice) { nvaAviso("❌ No se pudo leer la lista de calendarios de la página pública. Prueba otra vez en un momento."); return; }
+    const club = { nombre: "Todo el club", url: new URL(indice.club || "todo-el-club.ics", base).href };
+    const keys = elegidos(), todos = equipos();
+    if (!keys.length || keys.length === todos.length) { nvaSuscribirCalendario([club]); return; }
+    const cals = [], faltan = [];
+    keys.forEach(k => {
+      const e = (indice.equipos || []).find(x => x.clave === k);
+      if (e) cals.push({ nombre: e.nombre, url: new URL(e.archivo, base).href }); else faltan.push(k);
+    });
+    if (keys.length > 1) cals.push(club);
+    if (faltan.length) nvaAviso("⚠️ " + faltan.join(", ") + (faltan.length === 1 ? " todavía no tiene" : " todavía no tienen") + " calendario en la página pública: sale en la siguiente actualización (08:15, 14:15, 21:15 o con «Actualizar página pública»).");
+    if (!cals.length) return;
+    nvaSuscribirCalendario(cals);
+  };
   window.icsCompartir = async function () {
     const f = archivo();
     if (!f) return;

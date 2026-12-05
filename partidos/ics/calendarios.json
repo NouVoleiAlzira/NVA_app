@@ -1,0 +1,59 @@
+{
+ "club": "todo-el-club.ics",
+ "equipos": [
+  {
+   "clave": "Enova NVA (Infantil)",
+   "id": "enova-nva-infantil",
+   "nombre": "ENOVA NVA · Infantil",
+   "archivo": "enova-nva-infantil.ics"
+  },
+  {
+   "clave": "Enova NVA (Cadete)",
+   "id": "enova-nva-cadete",
+   "nombre": "ENOVA NVA · Cadete",
+   "archivo": "enova-nva-cadete.ics"
+  },
+  {
+   "clave": "Up! School NVA (Infantil)",
+   "id": "up-school-nva-infantil",
+   "nombre": "UP! SCHOOL NVA · Infantil",
+   "archivo": "up-school-nva-infantil.ics"
+  },
+  {
+   "clave": "Up! School NVA (Cadete)",
+   "id": "up-school-nva-cadete",
+   "nombre": "UP! SCHOOL NVA · Cadete",
+   "archivo": "up-school-nva-cadete.ics"
+  },
+  {
+   "clave": "Jessi Esparza NVA (Infantil)",
+   "id": "jessi-esparza-nva-infantil",
+   "nombre": "JESSI ESPARZA NVA · Infantil",
+   "archivo": "jessi-esparza-nva-infantil.ics"
+  },
+  {
+   "clave": "Jessi Esparza NVA (Cadete)",
+   "id": "jessi-esparza-nva-cadete",
+   "nombre": "JESSI ESPARZA NVA · Cadete",
+   "archivo": "jessi-esparza-nva-cadete.ics"
+  },
+  {
+   "clave": "Espai Laboral NVA (Juvenil)",
+   "id": "espai-laboral-nva-juvenil",
+   "nombre": "ESPAI LABORAL NVA · Juvenil",
+   "archivo": "espai-laboral-nva-juvenil.ics"
+  },
+  {
+   "clave": "Enova NVA (Senior Masculino)",
+   "id": "enova-nva-senior-masculino",
+   "nombre": "ENOVA NVA · Senior Masculino",
+   "archivo": "enova-nva-senior-masculino.ics"
+  },
+  {
+   "clave": "NVA (Alevín)",
+   "id": "nva-alevin",
+   "nombre": "NVA · Alevín",
+   "archivo": "nva-alevin.ics"
+  }
+ ]
+}

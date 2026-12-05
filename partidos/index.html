@@ -384,10 +384,12 @@ footer a{color:#9CBBFF}
   }
   // Suscripción: enlace fijo que el calendario del móvil u Outlook revisa solo (ventana con los pasos en ../suscribir-calendario.js)
   const urlIcs = archivo => new URL("ics/" + archivo, location.href).href;
-  function suscribir(eq) {
-    const cal = eq ? { nombre: `${eq.nombre} · ${eq.categoria}`, url: urlIcs(eq.id + ".ics") } : { nombre: "Todo el club", url: urlIcs("todo-el-club.ics") };
-    if (window.nvaSuscribirCalendario) window.nvaSuscribirCalendario([cal]);
-    else location.href = cal.url.replace(/^https?:/, "webcal:");
+  function suscribir(eq) {   // en la ventana se marcan los equipos que se quieran; sale marcado el que se está viendo
+    const cals = [{ id: "todo-el-club", nombre: "⭐ Todo el club", url: urlIcs("todo-el-club.ics") }]
+      .concat(datos.equipos.map(e => ({ id: e.id, nombre: `${e.nombre} · ${e.categoria}`, url: urlIcs(e.id + ".ics") })));
+    const marcado = eq ? eq.id : "todo-el-club";
+    if (window.nvaSuscribirCalendario) window.nvaSuscribirCalendario({ calendarios: cals, elegidos: [marcado] });
+    else location.href = cals.find(c => c.id === marcado).url.replace(/^https?:/, "webcal:");
   }
 
   // ---------- Pintado ----------

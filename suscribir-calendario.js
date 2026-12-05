@@ -7,8 +7,10 @@
    un archivo .ics, en cambio, Outlook copia los partidos una vez y no
    los vuelve a tocar.
 
-   window.nvaSuscribirCalendario([{ nombre, url }])  abre la ventana con
-   el enlace para copiar y los pasos para Outlook, Google e iPhone.
+   window.nvaSuscribirCalendario({ calendarios: [{ id, nombre, url }], elegidos: [id] })
+   abre la ventana: se marcan los equipos que se quieran (o todo el club)
+   y sale un enlace por cada uno, para copiar, con los pasos para Outlook,
+   Google e iPhone. Cada equipo llega como un calendario aparte.
    En la app usa sus ventanas (nvaAviso); en la página pública, una propia.
    ===================================================================== */
 (function () {
@@ -27,6 +29,12 @@
 .nva-sus{text-align:left;font-size:.92rem;line-height:1.4;color:inherit;white-space:normal}
 .nva-dlg-txt:has(.nva-sus){max-height:70vh;text-align:left}
 .nva-sus p{margin:0 0 10px}
+.nva-sus .sus-tit{font-weight:800;margin:4px 0 6px}
+.nva-sus .sus-lista{display:flex;flex-direction:column;gap:6px;margin:0 0 12px}
+.nva-sus .sus-opc{display:flex;align-items:center;gap:10px;padding:9px 10px;border-radius:10px;border:1px solid rgba(233,238,250,.18);background:rgba(233,238,250,.05);cursor:pointer;font-weight:600}
+.nva-sus .sus-opc input{width:20px;height:20px;margin:0;flex:none;accent-color:#F5C518}
+.nva-sus .sus-opc:has(input:checked){border-color:rgba(245,197,24,.75);background:rgba(245,197,24,.1)}
+.nva-sus .sus-vacio{opacity:.8;font-size:.86rem;margin:0 0 10px}
 .nva-sus .sus-cal{border:1px solid rgba(233,238,250,.16);border-radius:12px;padding:10px;margin:0 0 10px;background:rgba(233,238,250,.05)}
 .nva-sus .sus-nom{font-weight:800;margin-bottom:6px}
 .nva-sus .sus-url{display:block;width:100%;box-sizing:border-box;font:inherit;font-size:.78rem;padding:7px 8px;border-radius:8px;border:1px solid rgba(233,238,250,.2);background:rgba(0,0,0,.25);color:inherit;user-select:all;-webkit-user-select:all}
@@ -70,22 +78,29 @@
     else location.href = webcal;
   }
 
-  function contenido(calendarios) {
-    estilos();
-    const nodo = document.createElement("div");
-    nodo.className = "nva-sus";
-    const varios = calendarios.length > 1;
-    nodo.innerHTML = `
-      <p>Con la <b>suscripción</b> tu calendario se actualiza solo: si un partido cambia de día, de hora o de campo, se mueve, y si se anula, se marca. No hace falta volver a descargar nada.</p>
-      <div class="sus-ojo">⚠️ Si antes importaste un archivo .ics, borra esos partidos (o ese calendario) para que no salgan repetidos.</div>
-      ${calendarios.map((c, i) => `<div class="sus-cal">
+  function tarjeta(c) {
+    return `<div class="sus-cal">
         <div class="sus-nom">📅 ${esc(c.nombre)}</div>
         <input class="sus-url" type="text" readonly value="${esc(c.url)}" aria-label="Enlace del calendario ${esc(c.nombre)}">
         <div class="sus-btns">
-          <button type="button" data-sus="copiar" data-i="${i}">📋 Copiar enlace</button>
-          <button type="button" class="sec" data-sus="abrir" data-i="${i}">📲 ${ANDROID ? "Abrir en Google Calendar" : APPLE ? "Abrir en Calendario" : "Abrir en mi calendario"}</button>
-        </div></div>`).join("")}
-      ${varios ? `<p style="font-size:.84rem;opacity:.85">Cada equipo es un calendario aparte: repite los pasos con cada enlace que quieras.</p>` : ""}
+          <button type="button" data-sus="copiar" data-id="${esc(c.id)}">📋 Copiar enlace</button>
+          <button type="button" class="sec" data-sus="abrir" data-id="${esc(c.id)}">📲 ${ANDROID ? "Abrir en Google Calendar" : APPLE ? "Abrir en Calendario" : "Abrir en mi calendario"}</button>
+        </div></div>`;
+  }
+
+  function contenido(calendarios, elegidos) {
+    estilos();
+    const nodo = document.createElement("div");
+    nodo.className = "nva-sus";
+    const marcados = new Set(elegidos.filter(id => calendarios.some(c => c.id === id)));
+    const conLista = calendarios.length > 1;
+    nodo.innerHTML = `
+      <p>Con la <b>suscripción</b> tu calendario se actualiza solo: si un partido cambia de día, de hora o de campo, se mueve, y si se anula, se marca. No hace falta volver a descargar nada.</p>
+      <div class="sus-ojo">⚠️ Si antes importaste un archivo .ics, borra esos partidos (o ese calendario) para que no salgan repetidos.</div>
+      ${conLista ? `<div class="sus-tit">1. Marca los equipos que quieras</div>
+      <div class="sus-lista">${calendarios.map(c => `<label class="sus-opc"><input type="checkbox" value="${esc(c.id)}"${marcados.has(c.id) ? " checked" : ""}><span>${esc(c.nombre)}</span></label>`).join("")}</div>
+      <div class="sus-tit">2. Suscríbete a cada uno</div>` : ""}
+      <div class="sus-enlaces"></div>
       <details name="nvaSus" open>
         <summary>Outlook en el navegador o el nuevo Outlook</summary>
         <ol>
@@ -93,7 +108,7 @@
           <li>Abre <a href="https://outlook.live.com/calendar/" target="_blank" rel="noopener">Outlook</a> (outlook.com, Hotmail o Microsoft 365) y ve a <b>Calendario</b>.</li>
           <li>Pulsa <b>Agregar calendario</b> (en el panel de la izquierda).</li>
           <li>Elige <b>Suscribirse desde la web</b>.</li>
-          <li>Pega el enlace, ponle un nombre (por ejemplo «Partidos NVA») y pulsa <b>Importar</b>.</li>
+          <li>Pega el enlace, ponle un nombre (por ejemplo el del equipo) y pulsa <b>Importar</b>.</li>
         </ol>
       </details>
       <details name="nvaSus">
@@ -129,15 +144,26 @@
         </ol>
       </details>
       <p class="sus-pie">Los cambios no llegan al instante: el club publica los partidos a las 08:15, 14:15 y 21:15, Outlook revisa el calendario cada pocas horas y Google puede tardar hasta un día.</p>`;
+    const caja = nodo.querySelector(".sus-enlaces");
+    function pintarEnlaces() {
+      const lista = conLista ? calendarios.filter(c => marcados.has(c.id)) : calendarios;
+      caja.innerHTML = !lista.length ? `<p class="sus-vacio">Marca uno o varios equipos y aquí saldrá su enlace.</p>`
+        : lista.map(tarjeta).join("") + (lista.length > 1 ? `<p class="sus-vacio">Cada equipo llega como un calendario aparte, con su nombre (puedes darle un color a cada uno): repite los pasos con cada enlace.</p>` : "");
+      caja.querySelectorAll(".sus-url").forEach(i => i.addEventListener("focus", () => i.select()));
+    }
+    nodo.querySelectorAll(".sus-opc input").forEach(inp => inp.addEventListener("change", () => {
+      if (inp.checked) marcados.add(inp.value); else marcados.delete(inp.value);
+      pintarEnlaces();
+    }));
+    pintarEnlaces();
     nodo.addEventListener("click", e => {
       const b = e.target.closest("[data-sus]");
       if (!b) return;
-      const c = calendarios[Number(b.dataset.i)];
+      const c = calendarios.find(x => x.id === b.dataset.id);
       if (!c) return;
       if (b.dataset.sus === "copiar") copiar(c.url, b);
       else abrirEnCalendario(c.url);
     });
-    nodo.querySelectorAll(".sus-url").forEach(i => i.addEventListener("focus", () => i.select()));
     return nodo;
   }
 
@@ -168,10 +194,12 @@
     caja.scrollTop = 0;
   }
 
-  window.nvaSuscribirCalendario = function (calendarios) {
-    const lista = (calendarios || []).filter(c => c && c.url);
+  // opc: { calendarios: [{ id, nombre, url }], elegidos: [id] } (o directamente la lista de calendarios)
+  window.nvaSuscribirCalendario = function (opc) {
+    if (Array.isArray(opc)) opc = { calendarios: opc };
+    const lista = ((opc && opc.calendarios) || []).filter(c => c && c.url).map((c, i) => Object.assign({ id: "cal" + i }, c));
     if (!lista.length) return;
-    const nodo = contenido(lista);
+    const nodo = contenido(lista, (opc && opc.elegidos) || []);
     if (typeof window.nvaAviso === "function") window.nvaAviso("", { titulo: "📲 Suscribirse al calendario", nodo, si: "Cerrar" });
     else ventanaPropia(nodo);
   };

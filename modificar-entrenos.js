@@ -163,6 +163,66 @@
     pintar();
   }
 
+  // «Cambiar todo un campo»: todos los entrenamientos de un pabellón o pista
+  // un día de la semana pasan a otro (mismas horas). Un solo cambio en el
+  // Historial, que se deshace entero.
+  window.meCampoDia = async function () {
+    const dias = diasSemana();
+    // Entrenamientos de cada día (con los cambios ya hechos), de todos los equipos
+    const delDia = f => {
+      const out = [];
+      equipos().forEach(team => window.nvaEntrenosDelDia(team, f, hz.trainings[team]).forEach(t => out.push({ team, id: String(t.id), de: t.de || f, courtId: t.courtId, start: t.start, end: t.end })));
+      return out;
+    };
+    const opcDias = dias.map(d => ({ d, n: delDia(d.f).length })).filter(x => x.n);
+    if (!opcDias.length) { nvaAviso("No hay entrenamientos esta semana."); return; }
+    const f = await nvaElegir("¿Qué día?", opcDias.map(x => ({ valor: x.d.f, texto: x.d.corto + " · " + x.n + " entrenamiento" + (x.n > 1 ? "s" : ""), ico: "📅" })), { titulo: "🏟️ Cambiar todo un campo" });
+    if (!f) return;
+    const lista = delDia(f);
+    // Origen: cada pista con entrenamientos y, si el pabellón tiene varias, el pabellón entero
+    const origen = [];
+    hz.venues.forEach(v => {
+      const usadas = v.courts.filter(c => lista.some(t => t.courtId === c.id));
+      if (!usadas.length) return;
+      const n = ids => lista.filter(t => ids.indexOf(t.courtId) >= 0).length;
+      if (v.courts.length > 1 && usadas.length > 1) origen.push({ valor: "v:" + v.id, texto: v.name + " (todas las pistas) · " + n(v.courts.map(c => c.id)), ico: "🏟️" });
+      usadas.forEach(c => origen.push({ valor: "c:" + c.id, texto: lugar(c.id) + " · " + n([c.id]), ico: "📍" }));
+    });
+    const o = await nvaElegir("¿Qué campo deja de estar disponible el " + fmt(f) + "?", origen, { titulo: "🏟️ Cambiar todo un campo" });
+    if (!o) return;
+    const venueO = o.startsWith("v:") ? hz.venues.find(v => "v:" + v.id === o) : null;
+    const pistasO = venueO ? venueO.courts.map(c => c.id) : [o.slice(2)];
+    // Destino: otra pista o, si el origen es un pabellón entero, otro pabellón (pista 1 → pista 1…)
+    const destino = [];
+    hz.venues.forEach(v => {
+      if (venueO && v.id !== venueO.id && v.courts.length > 1) destino.push({ valor: "v:" + v.id, texto: v.name + " (misma pista)", ico: "🏟️" });
+      v.courts.forEach(c => { if (pistasO.indexOf(c.id) < 0) destino.push({ valor: "c:" + c.id, texto: lugar(c.id), ico: "📍" }); });
+    });
+    if (!destino.length) { nvaAviso("No hay otro pabellón o pista. Añádelos en «Horarios de entrenamiento»."); return; }
+    const nombreO = venueO ? venueO.name : lugar(pistasO[0]);
+    const dst = await nvaElegir("¿A dónde pasan los entrenamientos de " + nombreO + " el " + fmt(f) + "?", destino, { titulo: "🏟️ Cambiar todo un campo" });
+    if (!dst) return;
+    const venueD = dst.startsWith("v:") ? hz.venues.find(v => "v:" + v.id === dst) : null;
+    const pistaDe = courtId => {
+      if (!venueD) return dst.slice(2);
+      const i = venueO.courts.findIndex(c => c.id === courtId);
+      return (venueD.courts[i] || venueD.courts[0]).id;
+    };
+    const afect = lista.filter(t => pistasO.indexOf(t.courtId) >= 0);
+    const nombreD = venueD ? venueD.name : lugar(dst.slice(2));
+    const detalle = afect.map(t => "· " + t.team + " " + t.start + "–" + t.end + " → " + lugar(pistaDe(t.courtId))).join("\n");
+    if (!await nvaConfirmar("Los " + afect.length + " entrenamientos de " + nombreO + " del " + fmt(f) + " pasan a " + nombreD + ", a la misma hora:\n\n" + detalle)) return;
+    const cambios = afect.map(t => {
+      const o = original(t.team, t.id), v = { fecha: f, courtId: pistaDe(t.courtId), start: t.start, end: t.end };
+      const igual = o && v.fecha === t.de && v.courtId === o.courtId && v.start === o.start && v.end === o.end;
+      return { team: t.team, date: t.de, id: t.id, valor: igual ? null : v };
+    });
+    if (!navigator.onLine) nvaAviso("Sin conexión: el cambio se ve en este dispositivo, pero no se guardará para los demás hasta que vuelvas a guardarlo con conexión.");
+    window.nvaGuardarCambiosEntrenos(cambios, "🏟️ Campo cambiado el " + fmt(f) + ": " + nombreO + " → " + nombreD + " (" + afect.length + " entrenamiento" + (afect.length > 1 ? "s" : "") + ": " + afect.map(t => t.team).join(", ") + ")");
+    abierto = null;
+    pintar();
+  };
+
   window.openModEntrenos = function () {
     if (typeof hz === "undefined" || !window.nvaEntrenosDelDia) { nvaAviso("Los horarios todavía se están cargando. Inténtalo en unos segundos."); return; }
     semana = 0; abierto = null;

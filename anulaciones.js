@@ -35,8 +35,8 @@
   const esc = escapeHtml, b64dec = b64_to_utf8, b64enc = utf8_to_b64;   // de app.js
   function ymd(d) { return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0"); }
   function fmt(f) { const d = new Date(f + "T12:00:00"); return DIAS[(d.getDay() + 6) % 7] + " " + d.getDate() + "/" + (d.getMonth() + 1); }
-  function vacio() { return { entrenos: {}, dias: {}, partidos: {}, equipos: {}, deshechos: [] }; }
-  function norm(d) { d = Object.assign(vacio(), d || {}); ["entrenos", "dias", "partidos", "equipos"].forEach(k => { if (typeof d[k] !== "object" || !d[k]) d[k] = {}; }); if (!Array.isArray(d.deshechos)) d.deshechos = []; return d; }
+  function vacio() { return { entrenos: {}, dias: {}, partidos: {}, equipos: {}, cambios: {}, deshechos: [] }; }
+  function norm(d) { d = Object.assign(vacio(), d || {}); ["entrenos", "dias", "partidos", "equipos", "cambios"].forEach(k => { if (typeof d[k] !== "object" || !d[k]) d[k] = {}; }); if (!Array.isArray(d.deshechos)) d.deshechos = []; return d; }
 
   let datos = norm(lsGet(LS, null));
   const pkey = (team, date, rival) => team + "|" + date + "|" + (rival || "");
@@ -57,8 +57,40 @@
     return { team, date, rival: rival || "", motivo: datos.partidos[k].motivo || "" };
   }).filter(p => p.date >= desde && p.date <= hasta).sort((a, b) => a.date < b.date ? -1 : a.date > b.date ? 1 : 0);
 
+  // ---------- Entrenamientos modificados («Modificar entrenamientos») ----------
+  // cambios["equipo|aaaa-mm-dd|idEntreno"] = { fecha, courtId, start, end, t, usuario }:
+  // ese entrenamiento de Horarios.json, ese día, pasa a otra pista, hora o día.
+  const ckey = (team, date, id) => team + "|" + date + "|" + id;
+  window.nvaCambioEntreno = (team, date, id) => datos.cambios[ckey(team, date, id)] || null;
+  // Entrenamientos de un equipo en una fecha, con los cambios aplicados.
+  // lista = entrenamientos del equipo en Horarios.json ({ id, day, courtId, start, end }).
+  // Cada uno: { id, day, courtId, start, end, de } (de = fecha original si se ha cambiado).
+  window.nvaEntrenosDelDia = function (team, fecha, lista) {
+    const dow = (new Date(fecha + "T12:00:00").getDay() + 6) % 7 + 1;
+    const out = [];
+    (lista || []).forEach(t => {
+      if (Number(t.day) === dow && !datos.cambios[ckey(team, fecha, t.id)]) out.push(Object.assign({}, t, { de: "" }));
+    });
+    Object.keys(datos.cambios).forEach(k => {
+      const c = datos.cambios[k];
+      if (!c || c.fecha !== fecha) return;
+      const p = k.split("|"), id = p.pop(), de = p.pop(), eq = p.join("|");
+      if (eq !== team || !(lista || []).some(t => String(t.id) === id)) return;
+      out.push({ id, day: dow, courtId: c.courtId, start: c.start, end: c.end, de });
+    });
+    return out.sort((a, b) => a.start < b.start ? -1 : a.start > b.start ? 1 : 0);
+  };
+  // Guarda (valor) o quita (null) el cambio de un entrenamiento y lo apunta en el Historial
+  window.nvaGuardarCambioEntreno = function (team, date, id, valor, texto) {
+    const previo = datos.cambios[ckey(team, date, id)] || null;
+    const limpio = v => v ? { fecha: v.fecha, courtId: v.courtId, start: v.start, end: v.end } : null;
+    aplicar({ tipo: "cambio", team, date, id, valor: limpio(valor) });
+    anotar(texto, { tipo: "cambio", team, date, id, valor: limpio(previo) });
+  };
+
   function redibujar() {
     try { if (typeof renderWeekCalendar === "function") renderWeekCalendar(); } catch (e) {}
+    try { document.dispatchEvent(new Event("nva-anulaciones")); } catch (e) {}
   }
 
   // ---------- GitHub ----------
@@ -129,6 +161,7 @@
       if (op.tipo === "entreno") { const k = op.team + "|" + op.date; if (op.anular) d.entrenos[k] = q; else delete d.entrenos[k]; }
       else if (op.tipo === "dia") { if (op.anular) d.dias[op.date] = q; else delete d.dias[op.date]; }
       else if (op.tipo === "equipo") { if (op.anular) d.equipos[op.team] = q; else delete d.equipos[op.team]; }
+      else if (op.tipo === "cambio") { const k = ckey(op.team, op.date, op.id); if (op.valor) d.cambios[k] = Object.assign({}, op.valor, { t: q.t, usuario: q.usuario }); else delete d.cambios[k]; }
       else if (op.tipo === "partido") { const k = pkey(op.team, op.date, op.rival); if (op.anular) d.partidos[k] = Object.assign({ equipo: op.equipo || op.team }, q); else delete d.partidos[k]; }
     };
     return cambiar(fn, "Anulaciones de registros");

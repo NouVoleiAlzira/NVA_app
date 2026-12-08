@@ -1,7 +1,7 @@
 // Service worker de la página pública de partidos (solo para /partidos/).
 // Permite instalarla como app y verla sin conexión: siempre intenta la red primero
 // y, si no hay conexión, enseña lo último que se guardó.
-const CACHE = "nva-publica-v3";
+const CACHE = "nva-publica-v4";
 
 self.addEventListener("install", e => { self.skipWaiting(); });
 self.addEventListener("activate", e => {

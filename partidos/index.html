@@ -97,6 +97,7 @@ button.p{cursor:pointer}
 .pill.pe{background:rgba(229,72,77,.22);border-color:rgba(255,154,165,.55)}
 .pill.n{background:rgba(255,255,255,.08);border-color:var(--borde);color:var(--txt-2)}
 .sets{color:var(--txt-2);font-size:.8rem;text-align:center;margin-top:4px}
+.anul.cambio{border-color:rgba(120,190,255,.55);background:rgba(120,190,255,.12);color:#9fd0ff}
 .anul{display:inline-block;margin-top:8px;padding:3px 10px;border-radius:999px;border:1px solid rgba(255,216,102,.5);background:rgba(255,216,102,.1);color:var(--aviso);font-weight:700;font-size:.82rem}
 .liga{color:var(--txt-2);font-weight:600;font-size:.85rem;margin:-4px 0 8px}
 table{width:100%;border-collapse:collapse;font-size:.88rem}
@@ -313,10 +314,23 @@ footer a{color:#9CBBFF}
     const tit = ml === mv ? `Del ${fecha(lun).getDate()} al ${fecha(vie).getDate()} de ${mv}`
       : `Del ${fecha(lun).getDate()} de ${ml} al ${fecha(vie).getDate()} de ${mv}`;
     if (!eq.entrenos.length) return `<div class="card"><div class="et"><span class="ico">🗓️</span>Entrenos</div><p class="vacio">Este equipo no tiene horario de entrenamientos publicado.</p></div>`;
-    const filas = eq.entrenos.map(t => {
-      const f = sumar(lun, t.dia - 1), a = (eq.anulados || {})[f];
-      return `<div class="dia${a ? " x" : ""}"><div class="d">${DIAS_C[(t.dia) % 7].toUpperCase()}<small>${fecha(f).getDate()}/${fecha(f).getMonth() + 1}</small></div>
-        <div><div class="h">${esc(t.ini)} - ${esc(t.fin)}</div><div class="c">${esc(t.lugar)}</div>${a ? `<span class="anul">🚫 Anulado · ${motivo(a)}</span>` : ""}</div></div>`;
+    // Horario habitual de la semana con los entrenamientos cambiados (otra pista, hora o día)
+    const cambios = eq.cambios || [], vieF = sumar(lun, 4);
+    const corto = f => `${DIAS_C[fecha(f).getDay()]} ${fecha(f).getDate()}/${fecha(f).getMonth() + 1}`;
+    const lista = [];
+    eq.entrenos.forEach(t => {
+      const f = sumar(lun, t.dia - 1), c = cambios.find(x => x.de === f && x.deIni === t.ini);
+      if (!c) lista.push({ f, ini: t.ini, fin: t.fin, lugar: t.lugar });
+      else if (c.fecha < lun || c.fecha > vieF) lista.push({ f, ini: t.ini, fin: t.fin, lugar: t.lugar, movido: c.fecha });
+    });
+    cambios.forEach(c => { if (c.fecha >= lun && c.fecha <= vieF) lista.push({ f: c.fecha, ini: c.ini, fin: c.fin, lugar: c.lugar, cambio: c }); });
+    lista.sort((a, b) => (a.f + a.ini).localeCompare(b.f + b.ini));
+    const filas = lista.map(t => {
+      const a = (eq.anulados || {})[t.f], c = t.cambio;
+      const nota = t.movido ? `<span class="anul cambio">✏️ Cambiado al ${esc(corto(t.movido))}</span>`
+        : c ? `<span class="anul cambio">✏️ Cambiado${c.de !== t.f ? ` · antes ${esc(corto(c.de))}` : ""}</span>` : "";
+      return `<div class="dia${a || t.movido ? " x" : ""}"><div class="d">${DIAS_C[fecha(t.f).getDay()].toUpperCase()}<small>${fecha(t.f).getDate()}/${fecha(t.f).getMonth() + 1}</small></div>
+        <div><div class="h">${esc(t.ini)} - ${esc(t.fin)}</div><div class="c">${esc(t.lugar)}</div>${a ? `<span class="anul">🚫 Anulado · ${motivo(a)}</span>` : nota}</div></div>`;
     }).join("");
     const cual = semana === 0 ? "Esta semana" : semana === 1 ? "Próxima semana" : `Dentro de ${semana} semanas`;
     const nav = `<div class="sem-nav">

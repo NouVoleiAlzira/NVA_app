@@ -259,7 +259,7 @@ async function main() {
   const pistas = {};
   (hz.venues || []).forEach(v => (v.courts || []).forEach(c => { pistas[c.id] = String(v.name || "").trim() + ((v.courts || []).length > 1 && c.name ? " · " + String(c.name).trim() : ""); }));
 
-  const anulEntrenos = anul.entrenos || {}, anulDias = anul.dias || {}, anulPartidos = anul.partidos || {};
+  const anulEntrenos = anul.entrenos || {}, anulDias = anul.dias || {}, anulPartidos = anul.partidos || {}, anulCambios = anul.cambios || {};
   const desde = sumarDias(hoy, -14), hasta = sumarDias(hoy, 70);
 
   // Datos publicados la vez anterior: si un PDF no se puede leer, se mantiene su clasificación
@@ -307,6 +307,16 @@ async function main() {
       .filter(t => pistas[t.courtId] && Number(t.day) >= 1 && Number(t.day) <= 5 && t.start && t.end)
       .map(t => ({ dia: Number(t.day), ini: t.start, fin: t.end, lugar: pistas[t.courtId] }))
       .sort((a, b) => a.dia - b.dia || a.ini.localeCompare(b.ini));
+    // Entrenamientos cambiados de pista, hora o día solo una fecha («Modificar entrenamientos»):
+    // { de: fecha original, deIni: hora original, fecha, ini, fin, lugar }
+    const cambios = [];
+    Object.keys(anulCambios).forEach(k => {
+      const p = k.split("|"), idT = p.pop(), de = p.pop(), eqK = p.join("|"), c = anulCambios[k] || {};
+      const o = ((hz.trainings || {})[key] || []).find(t => String(t.id) === idT);
+      if (eqK !== key || !o || !pistas[c.courtId] || !c.fecha || !c.start || !c.end) return;
+      if ((de < desde && c.fecha < desde) || (de > hasta && c.fecha > hasta)) return;
+      cambios.push({ de, deIni: o.start, fecha: c.fecha, ini: c.start, fin: c.end, lugar: pistas[c.courtId] });
+    });
     const anulados = {};
     Object.keys(anulDias).forEach(f => { if (f >= desde && f <= hasta) anulados[f] = motivoPublico((anulDias[f] || {}).motivo); });
     Object.keys(anulEntrenos).forEach(k => {
@@ -337,7 +347,7 @@ async function main() {
     equipos.push({
       id, nombre, categoria,
       escudo: fichaNva ? await escudo(fichaNva.escudo) : "",
-      partidos, clasificacion: clasif, cuadrante: cuad, entrenos, anulados
+      partidos, clasificacion: clasif, cuadrante: cuad, entrenos, anulados, cambios
     });
   }
 

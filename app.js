@@ -4774,7 +4774,7 @@
     const rango = document.getElementById("wkFullRango");
     if (rango) rango.textContent = opts.subtitle;
     let ok = 0, miss = 0;
-    hzBuildModel().sessions.forEach(x => {
+    hzBuildModel(opts._mon).sessions.forEach(x => {
       const m = wkMarkFor(x, opts._mon, opts._logSet, opts._now);
       if (m === "V") ok++; else if (m === "X") miss++;
     });
@@ -6283,18 +6283,26 @@
   // =====================================================================
   //  SECCIÓN 3: HORARIO SEMANAL (canvas A4 apaisado)
   // =====================================================================
-  function hzBuildModel() {
+  // mon (opcional): lunes de una semana concreta. Con él se aplican los
+  // entrenamientos modificados de esa semana («Modificar entrenamientos»).
+  function hzBuildModel(mon) {
     const teamMap = hzTeamsMap();
     const sessions = [];
+    const conCambios = mon instanceof Date && typeof window.nvaEntrenosDelDia === "function";
     Object.keys(hz.trainings).forEach(key => {
       const team = teamMap[key];
       if (!team) return;
-      (hz.trainings[key] || []).forEach(tr => {
+      const add = (tr, de) => {
         if (!hzCourtInfo(tr.courtId)) return;
         const s = hzT2M(tr.start), e = hzT2M(tr.end), day = Number(tr.day);
         if (!(e > s) || day < 1 || day > 5) return;
-        sessions.push({ key, team, day, courtId: tr.courtId, s, e });
-      });
+        sessions.push({ key, team, day, courtId: tr.courtId, s, e, id: tr.id, de: de || "" });
+      };
+      if (!conCambios) { (hz.trainings[key] || []).forEach(tr => add(tr)); return; }
+      for (let d = 1; d <= 5; d++) {
+        const f = new Date(mon); f.setDate(mon.getDate() + d - 1);
+        window.nvaEntrenosDelDia(key, wkFmt(f), hz.trainings[key]).forEach(tr => add(tr, tr.de));
+      }
     });
     const days = [];
     for (let d = 1; d <= 5; d++) {
@@ -6404,7 +6412,7 @@
     const W = Math.max(2970, Math.round(opts.W || 0)), H = 2100, M = 70;
     canvas.width = W; canvas.height = H;
     const ctx = canvas.getContext("2d");
-    const model = hzBuildModel();
+    const model = hzBuildModel(opts._mon);
     const nombresDia = HZ_DAYS;
 
     // Fondo: gradiente de azules
@@ -6554,6 +6562,8 @@
           // …y su motivo debajo de la hora (Festivo, Alerta meteorológica…)
           const motivo = anul && opts.motivo ? opts.motivo(x) : "";
           if (motivo) parts.push({ text: motivo, mult: 0.62, weight: 800 });
+          // Entrenamiento modificado ese día (otra pista, hora o día): se avisa debajo
+          if (x.de && !anul) parts.push({ text: "CAMBIADO", mult: 0.62, weight: 800 });
 
           // Marca V / X / D (solo en el calendario semanal de la página principal)
           const markCh = opts.mark && !anul ? opts.mark(x) : null;

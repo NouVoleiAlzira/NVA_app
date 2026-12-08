@@ -994,3 +994,31 @@ header .hdr-izq {
 }
 #btnPaginaPublica { text-decoration: none; }
 #btnPaginaPublica svg { display: block; margin: auto; }
+
+/* ---------------------------------------------------------------------
+   Modificar entrenamientos (modificar-entrenos.js)
+   --------------------------------------------------------------------- */
+.me-sem { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; }
+.me-sem .hist-chip { min-width: 44px; font-size: 1.2rem; padding: 0 12px; }
+.me-sem .hist-chip:disabled { opacity: .35; }
+.me-sem-txt { flex: 1; text-align: center; color: var(--txt-1); font-weight: 700; line-height: 1.2; }
+.me-sem-txt small { display: block; color: var(--txt-2); font-weight: 600; font-size: .75rem; text-transform: uppercase; letter-spacing: .04em; }
+.me-equipo { width: 100%; margin-bottom: 6px; }
+.me-fila { border: 1px solid var(--borde); background: var(--sf-fila); border-radius: var(--r-sm); margin-bottom: 6px; color: var(--txt-1); }
+.me-fila.me-cambiado { border-color: rgba(245, 197, 24, 0.6); box-shadow: inset 3px 0 0 var(--balon); }
+.me-linea { display: flex; width: 100%; align-items: center; gap: 10px; padding: 9px 10px; background: none; border: 0; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.me-txt { flex: 1; min-width: 0; font-size: .9rem; }
+.me-hora { display: block; color: var(--txt-2); margin-top: 2px; }
+.me-tag { font-style: normal; font-weight: 800; color: var(--balon); font-size: .8rem; }
+.me-fila .anul-tag { font-style: normal; font-weight: 800; color: var(--txt-mal); font-size: .8rem; }
+.me-antes { color: var(--txt-2); font-size: .8rem; margin-top: 2px; text-decoration: line-through; text-decoration-color: rgba(233, 238, 250, .35); }
+.me-ico { flex: none; font-size: 1rem; opacity: .85; }
+.me-form { padding: 4px 10px 10px; border-top: 1px solid var(--borde); display: flex; flex-direction: column; gap: 8px; }
+.me-campo { display: flex; flex-direction: column; gap: 3px; font-size: .78rem; color: var(--txt-2); font-weight: 600; }
+.me-campo select { width: 100%; }
+.me-horas { display: flex; gap: 8px; }
+.me-horas .me-campo { flex: 1; min-width: 0; }
+.me-avisos { font-size: .8rem; display: flex; flex-direction: column; gap: 2px; }
+.me-avisos:empty { display: none; }
+.me-botones { display: flex; gap: 6px; flex-wrap: wrap; }
+.me-botones .hist-chip { flex: 1 1 auto; }

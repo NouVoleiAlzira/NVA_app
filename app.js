@@ -6310,7 +6310,10 @@
       hz.venues.forEach(v => v.courts.forEach(c => {
         const avail = hzAvail(c, d);
         const own = sessions.filter(x => x.day === d && x.courtId === c.id);
-        if (avail.length || own.length) cols.push({ venue: v, court: c, avail, sessions: own });
+        // En una semana concreta, una pista sigue saliendo aunque sus entrenamientos
+        // de ese día se hayan movido a otra («Modificar entrenamientos»)
+        const habitual = conCambios && Object.keys(hz.trainings).some(k => (hz.trainings[k] || []).some(t => Number(t.day) === d && t.courtId === c.id));
+        if (avail.length || own.length || habitual) cols.push({ venue: v, court: c, avail, sessions: own });
       }));
       days.push({ day: d, cols });
     }
@@ -6395,16 +6398,12 @@
     chars.forEach((c, i) => { ctx.fillText(c, x, y); x += widths[i] + spacing; });
   }
 
+  // Horas sin disponibilidad de pista: casillas en gris liso (la rejilla se
+  // dibuja encima). Las rayas diagonales quedan solo para lo anulado.
   function hzHatch(ctx, x, y, w, h) {
-    ctx.save();
-    ctx.beginPath(); ctx.rect(x, y, w, h); ctx.clip();
-    ctx.fillStyle = "#d9d9d9"; ctx.fillRect(x, y, w, h);
-    ctx.strokeStyle = "#9b9b9b"; ctx.lineWidth = 2.5;
-    ctx.beginPath();
-    for (let k = -h; k < w + h; k += 24) { ctx.moveTo(x + k, y + h); ctx.lineTo(x + k + h, y); }
-    ctx.stroke();
-    ctx.restore();
+    ctx.fillStyle = "#bdbdbd"; ctx.fillRect(x, y, w, h);
   }
+
 
   function hzDrawSchedule(canvas, opts) {
     opts = opts || {};

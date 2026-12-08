@@ -1022,3 +1022,4 @@ header .hdr-izq {
 .me-avisos:empty { display: none; }
 .me-botones { display: flex; gap: 6px; flex-wrap: wrap; }
 .me-botones .hist-chip { flex: 1 1 auto; }
+.me-campo-dia { width: 100%; margin-bottom: 6px; }

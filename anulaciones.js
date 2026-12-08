@@ -88,6 +88,17 @@
     anotar(texto, { tipo: "cambio", team, date, id, valor: limpio(previo) });
   };
 
+  // Varios cambios de golpe (p. ej. todo un campo un día): una sola escritura
+  // y una sola línea en el Historial, que los deshace todos juntos.
+  // lista = [{ team, date, id, valor }]
+  window.nvaGuardarCambiosEntrenos = function (lista, texto) {
+    const limpio = v => v ? { fecha: v.fecha, courtId: v.courtId, start: v.start, end: v.end } : null;
+    const ops = lista.map(x => ({ tipo: "cambio", team: x.team, date: x.date, id: x.id, valor: limpio(x.valor) }));
+    const prev = lista.map(x => ({ tipo: "cambio", team: x.team, date: x.date, id: x.id, valor: limpio(datos.cambios[ckey(x.team, x.date, x.id)]) }));
+    aplicar({ tipo: "lote", ops });
+    anotar(texto, { tipo: "lote", ops: prev });
+  };
+
   function redibujar() {
     try { if (typeof renderWeekCalendar === "function") renderWeekCalendar(); } catch (e) {}
     try { document.dispatchEvent(new Event("nva-anulaciones")); } catch (e) {}
@@ -157,13 +168,13 @@
   };
   function aplicar(op) {
     const q = quien(op.anular ? op.motivo : "");
-    const fn = d => {
+    const fn = d => (op.tipo === "lote" ? op.ops : [op]).forEach(op => {
       if (op.tipo === "entreno") { const k = op.team + "|" + op.date; if (op.anular) d.entrenos[k] = q; else delete d.entrenos[k]; }
       else if (op.tipo === "dia") { if (op.anular) d.dias[op.date] = q; else delete d.dias[op.date]; }
       else if (op.tipo === "equipo") { if (op.anular) d.equipos[op.team] = q; else delete d.equipos[op.team]; }
       else if (op.tipo === "cambio") { const k = ckey(op.team, op.date, op.id); if (op.valor) d.cambios[k] = Object.assign({}, op.valor, { t: q.t, usuario: q.usuario }); else delete d.cambios[k]; }
       else if (op.tipo === "partido") { const k = pkey(op.team, op.date, op.rival); if (op.anular) d.partidos[k] = Object.assign({ equipo: op.equipo || op.team }, q); else delete d.partidos[k]; }
-    };
+    });
     return cambiar(fn, "Anulaciones de registros");
   }
 

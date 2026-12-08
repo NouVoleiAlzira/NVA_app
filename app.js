@@ -6310,10 +6310,11 @@
       hz.venues.forEach(v => v.courts.forEach(c => {
         const avail = hzAvail(c, d);
         const own = sessions.filter(x => x.day === d && x.courtId === c.id);
-        // En una semana concreta, una pista sigue saliendo aunque sus entrenamientos
-        // de ese día se hayan movido a otra («Modificar entrenamientos»)
+        // En una semana concreta, si con «Modificar entrenamientos» una pista se
+        // queda sin ningún entrenamiento ese día, su columna no se muestra
         const habitual = conCambios && Object.keys(hz.trainings).some(k => (hz.trainings[k] || []).some(t => Number(t.day) === d && t.courtId === c.id));
-        if (avail.length || own.length || habitual) cols.push({ venue: v, court: c, avail, sessions: own });
+        const vaciada = habitual && !own.length;
+        if (own.length || (avail.length && !vaciada)) cols.push({ venue: v, court: c, avail, sessions: own });
       }));
       days.push({ day: d, cols });
     }

@@ -3,7 +3,7 @@
   "short_name": "NVA Partidos",
   "description": "Partidos, resultados, clasificación y entrenamientos de los equipos del Club Nou Vòlei Alzira.",
   "lang": "es",
-  "id": "./",
+  "id": "/NVA_app/partidos/",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",

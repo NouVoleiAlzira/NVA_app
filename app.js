@@ -6409,7 +6409,7 @@
   function hzDrawSchedule(canvas, opts) {
     opts = opts || {};
     // A4 apaisado (297x210 mm) a 10 px/mm; la vista ampliada pasa un ancho mayor (opts.W)
-    const W = Math.max(2970, Math.round(opts.W || 0)), H = 2100, M = 70;
+    const W = Math.max(2970, Math.round(opts.W || 0)), H = Math.round(opts.H || 2100), M = 70;
     canvas.width = W; canvas.height = H;
     const ctx = canvas.getContext("2d");
     const model = hzBuildModel(opts._mon);
@@ -6428,15 +6428,17 @@
     const tableX = M, tableW = W - 2 * M;
     const colW = (tableW - timeW) / totalCols;
     const nRows = (model.rangeEnd - model.rangeStart) / 30;
-    const titleBlock = 250;
+    const titleBlock = opts.sinTitulo ? 0 : 250;   // «Modificar entrenamientos» lo dibuja sin título (más grande)
     const rowH = Math.min(150, (H - 2 * M - titleBlock - headH) / nRows);
     const tableH = headH + rowH * nRows;
     const top0 = Math.max(M * 0.7, (H - (titleBlock + tableH)) / 2);
     const tableY = top0 + titleBlock, bodyY = tableY + headH;
     const yOf = m => bodyY + (m - model.rangeStart) / 30 * rowH;
     const xOfCol = k => tableX + timeW + k * colW;
+    if (opts.geo) Object.assign(opts.geo, { bodyY, rowH, rangeStart: model.rangeStart, rangeEnd: model.rangeEnd, tableY, headH, tableX, tableW, tableH });
 
     // Título
+    if (!opts.sinTitulo) {
     ctx.save();
     ctx.textBaseline = "middle"; ctx.fillStyle = "#ffffff";
     ctx.shadowColor = "rgba(0,20,80,0.7)"; ctx.shadowBlur = 14; ctx.shadowOffsetY = 4;
@@ -6445,6 +6447,7 @@
     ctx.font = `700 64px ${HZ_FONT}`;
     hzDrawSpaced(ctx, opts.subtitle || ("Temporada " + hz.season), W / 2, top0 + 190, 4);
     ctx.restore();
+    }
 
     // Interior blanco del horario
     ctx.fillStyle = "#ffffff"; ctx.fillRect(tableX, tableY, tableW, tableH);
@@ -6479,15 +6482,20 @@
           let j = k;
           while (j + 1 < d.cols.length && d.cols[j + 1].venue.id === d.cols[k].venue.id) j++;
           const gx = x0 + k * colW, gw = (j - k + 1) * colW, venue = d.cols[k].venue;
+          // Cabeceras tocables («Modificar entrenamientos»): pabellón entero o una pista
+          const grupo = d.cols.slice(k, j + 1).map(c => c.court.id);
           if (venue.courts.length === 1) {
             cell(gx, tableY + hDay, gw, hVen + hCrt, "#c6c6c6");
             cellText(venue.name.toUpperCase(), gx, tableY + hDay, gw, hVen + hCrt, 34, 800);
+            if (opts.courtHits) opts.courtHits.push({ x: gx, y: tableY + hDay, w: gw, h: hVen + hCrt, day: di + 1, courts: grupo, nombre: venue.name });
           } else {
             cell(gx, tableY + hDay, gw, hVen, "#c6c6c6");
             cellText(venue.name.toUpperCase(), gx, tableY + hDay, gw, hVen, 32, 800);
+            if (opts.courtHits) opts.courtHits.push({ x: gx, y: tableY + hDay, w: gw, h: hVen, day: di + 1, courts: grupo, nombre: venue.name + (grupo.length > 1 ? " (todas las pistas)" : "") });
             for (let q = k; q <= j; q++) {
               cell(x0 + q * colW, tableY + hDay + hVen, colW, hCrt, "#dedede");
               cellText(d.cols[q].court.name.toUpperCase(), x0 + q * colW, tableY + hDay + hVen, colW, hCrt, 28, 700);
+              if (opts.courtHits) opts.courtHits.push({ x: x0 + q * colW, y: tableY + hDay + hVen, w: colW, h: hCrt, day: di + 1, courts: [d.cols[q].court.id], nombre: venue.name + " · " + d.cols[q].court.name });
             }
           }
           k = j + 1;
@@ -6501,6 +6509,7 @@
     model.days.forEach((d, di) => {
       d.cols.forEach((c, q) => {
         const x = xOfCol(ci + q);
+        if (opts.colGeo) opts.colGeo.push({ x, w: colW, day: di + 1, courtId: c.court.id });
         let cursor = model.rangeStart;
         const gray = (a, b) => {
           const from = Math.max(a, model.rangeStart), to = Math.min(b, model.rangeEnd);
@@ -6585,6 +6594,11 @@
               ctx.fillText(markCh, bx, by + mr * 0.06);
             }
           }
+          // Filtro por equipo («Modificar entrenamientos»): los demás, apagados
+          if (opts.atenuar && opts.atenuar(x)) {
+            ctx.beginPath(); ctx.moveTo(x0, yTL); ctx.lineTo(x1, yTR); ctx.lineTo(x1, yBR); ctx.lineTo(x0, yBL); ctx.closePath();
+            ctx.fillStyle = "rgba(255,255,255,0.72)"; ctx.fill();
+          }
         });
       });
       ci += colsPerDay[di];
@@ -6605,7 +6619,54 @@
 
     // Borde exterior
     ctx.strokeStyle = "#000"; ctx.lineWidth = 5; ctx.strokeRect(tableX, tableY, tableW, tableH);
+    hzDrawSeleccion(ctx, opts, model, { tableY, tableH, bodyY, rowH, colsPerDay, xOfCol, colW, yOf });
     return { sessions: model.sessions.length };
+  }
+
+  // Marcas de «Modificar entrenamientos» encima del horario: día, pista o
+  // entrenamiento elegido (amarillo) y el sitio nuevo al moverlo (discontinuo)
+  function hzDrawSeleccion(ctx, opts, model, g) {
+    const amarillo = "#F5C518";
+    const marco = (x, y, w, h) => {
+      ctx.save();
+      ctx.fillStyle = "rgba(245,197,24,0.22)"; ctx.fillRect(x, y, w, h);
+      ctx.shadowColor = "rgba(245,197,24,0.9)"; ctx.shadowBlur = 24;
+      ctx.strokeStyle = amarillo; ctx.lineWidth = 10; ctx.strokeRect(x, y, w, h);
+      ctx.restore();
+    };
+    let ci = 0;
+    model.days.forEach((d, di) => {
+      const n = g.colsPerDay[di];
+      if (opts.diaResaltado === di + 1) marco(g.xOfCol(ci), g.tableY, n * g.colW, g.tableH);
+      const cr = opts.colResaltada;
+      if (cr && cr.day === di + 1) {
+        const idx = d.cols.map((c, q) => cr.courts.indexOf(c.court.id) >= 0 ? q : -1).filter(q => q >= 0);
+        if (idx.length) marco(g.xOfCol(ci + Math.min(...idx)), g.tableY + 76, (Math.max(...idx) - Math.min(...idx) + 1) * g.colW, g.tableH - 76);
+      }
+      const f = opts.fantasma;
+      if (f && f.day === di + 1) {
+        const q = d.cols.findIndex(c => c.court.id === f.courtId);
+        if (q >= 0) {
+          const x = g.xOfCol(ci + q), y = g.yOf(Math.max(f.s, model.rangeStart)), h = g.yOf(Math.min(f.e, model.rangeEnd)) - y;
+          ctx.save();
+          ctx.fillStyle = "rgba(245,197,24,0.45)"; ctx.fillRect(x, y, g.colW, h);
+          ctx.setLineDash([22, 14]); ctx.strokeStyle = "#8a6400"; ctx.lineWidth = 7; ctx.strokeRect(x + 3, y + 3, g.colW - 6, h - 6);
+          ctx.restore();
+          const parts = [{ text: f.texto || "", mult: 1, weight: 800 }, { text: `(${hzM2T(f.s)}-${hzM2T(f.e)})`, mult: 0.75, weight: 700 }, { text: "NUEVO SITIO", mult: 0.62, weight: 800 }];
+          const fit = hzFitText(ctx, parts, g.colW - 16, h - 8, 42, 11);
+          hzDrawLines(ctx, fit, x + g.colW / 2, y + 4, h - 8);
+        }
+      }
+      ci += n;
+    });
+    if (opts.resaltar && opts.hits) opts.hits.forEach(hh => {
+      if (!opts.resaltar(hh.sesion)) return;
+      ctx.save();
+      ctx.beginPath(); hh.pts.forEach((p, i) => i ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1])); ctx.closePath();
+      ctx.shadowColor = "rgba(245,197,24,1)"; ctx.shadowBlur = 30;
+      ctx.strokeStyle = amarillo; ctx.lineWidth = 12; ctx.stroke();
+      ctx.restore();
+    });
   }
 
   function hzRenderSchedule() {

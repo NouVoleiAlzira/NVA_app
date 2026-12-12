@@ -996,30 +996,82 @@ header .hdr-izq {
 #btnPaginaPublica svg { display: block; margin: auto; }
 
 /* ---------------------------------------------------------------------
-   Modificar entrenamientos (modificar-entrenos.js)
+   Modificar entrenamientos (modificar-entrenos.js): calendario semanal a
+   pantalla completa con barra arriba y panel lateral (abajo en vertical)
    --------------------------------------------------------------------- */
-.me-sem { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; }
-.me-sem .hist-chip { min-width: 44px; font-size: 1.2rem; padding: 0 12px; }
-.me-sem .hist-chip:disabled { opacity: .35; }
-.me-sem-txt { flex: 1; text-align: center; color: var(--txt-1); font-weight: 700; line-height: 1.2; }
-.me-sem-txt small { display: block; color: var(--txt-2); font-weight: 600; font-size: .75rem; text-transform: uppercase; letter-spacing: .04em; }
-.me-equipo { width: 100%; margin-bottom: 6px; }
-.me-fila { border: 1px solid var(--borde); background: var(--sf-fila); border-radius: var(--r-sm); margin-bottom: 6px; color: var(--txt-1); }
-.me-fila.me-cambiado { border-color: rgba(245, 197, 24, 0.6); box-shadow: inset 3px 0 0 var(--balon); }
-.me-linea { display: flex; width: 100%; align-items: center; gap: 10px; padding: 9px 10px; background: none; border: 0; color: inherit; font: inherit; text-align: left; cursor: pointer; }
-.me-txt { flex: 1; min-width: 0; font-size: .9rem; }
-.me-hora { display: block; color: var(--txt-2); margin-top: 2px; }
-.me-tag { font-style: normal; font-weight: 800; color: var(--balon); font-size: .8rem; }
-.me-fila .anul-tag { font-style: normal; font-weight: 800; color: var(--txt-mal); font-size: .8rem; }
-.me-antes { color: var(--txt-2); font-size: .8rem; margin-top: 2px; text-decoration: line-through; text-decoration-color: rgba(233, 238, 250, .35); }
-.me-ico { flex: none; font-size: 1rem; opacity: .85; }
-.me-form { padding: 4px 10px 10px; border-top: 1px solid var(--borde); display: flex; flex-direction: column; gap: 8px; }
-.me-campo { display: flex; flex-direction: column; gap: 3px; font-size: .78rem; color: var(--txt-2); font-weight: 600; }
-.me-campo select { width: 100%; }
-.me-horas { display: flex; gap: 8px; }
-.me-horas .me-campo { flex: 1; min-width: 0; }
-.me-avisos { font-size: .8rem; display: flex; flex-direction: column; gap: 2px; }
-.me-avisos:empty { display: none; }
-.me-botones { display: flex; gap: 6px; flex-wrap: wrap; }
-.me-botones .hist-chip { flex: 1 1 auto; }
-.me-campo-dia { width: 100%; margin-bottom: 6px; }
+.me-badge { margin-left: 6px; background: var(--alzira, #D62839) !important; color: #fff !important; border-radius: 10px; min-width: 20px; padding: 1px 6px; font-weight: 900; }
+.me-badge[hidden] { display: none !important; }
+body.ed-abierta { overflow: hidden; }
+/* por debajo de las ventanas (.modal-backdrop, z 100) para que Partidos, Equipos y los avisos salgan encima */
+.ed-full {
+  position: fixed; inset: 0; z-index: 90; display: flex; flex-direction: column;
+  background: radial-gradient(900px 600px at 20% 0%, #1d3e95 0%, #0d1b45 60%, #091333 100%);
+  padding: max(6px, env(safe-area-inset-top)) max(8px, env(safe-area-inset-right)) max(6px, env(safe-area-inset-bottom)) max(8px, env(safe-area-inset-left));
+  color: var(--txt-1); font-family: var(--font-body);
+}
+.ed-barra { flex: none; display: flex; align-items: center; gap: 6px; padding-bottom: 6px; overflow-x: auto; scrollbar-width: none; }
+.ed-barra::-webkit-scrollbar { display: none; }
+.ed-red, .ed-pil {
+  flex: none; height: 36px; border-radius: 999px; display: inline-flex; align-items: center; justify-content: center; gap: 5px;
+  background: rgba(13, 27, 69, 0.8); border: 1px solid rgba(233, 238, 250, 0.32); color: #fff; font: 700 0.82rem var(--font-body); cursor: pointer;
+}
+.ed-red { width: 36px; font-size: 1.05rem; }
+.ed-red:disabled { opacity: .35; }
+.ed-pil { padding: 0 12px; white-space: nowrap; }
+.ed-sem { flex: none; text-align: center; font-weight: 800; font-size: .85rem; line-height: 1.1; min-width: 92px; }
+.ed-sem small { display: block; color: var(--txt-2); font-size: .66rem; text-transform: uppercase; letter-spacing: .05em; font-weight: 700; }
+.ed-barra .ed-equipo { flex: none; width: auto; max-width: 190px; height: 36px; min-height: 36px; padding: 0 30px 0 12px; border-radius: 999px; font-size: .82rem; font-weight: 700; }
+.ed-hueco { flex: 1; min-width: 4px; }
+.ed-publicar.ed-pendiente { background: rgba(14, 74, 46, 0.92); border-color: #34C784; color: #CFF7E2; }
+.ed-num { display: inline-grid; place-items: center; min-width: 20px; height: 20px; padding: 0 5px; border-radius: 10px; background: var(--alzira, #D62839); color: #fff; font-size: .72rem; font-weight: 900; }
+.ed-cuerpo { flex: 1; min-height: 0; display: flex; gap: 8px; }
+.ed-area { flex: 1; min-width: 0; overflow: auto; overscroll-behavior: contain; display: flex; border-radius: 12px; touch-action: pan-x pan-y; }
+.ed-canvas { display: block; margin: auto; flex: none; border-radius: 10px; box-shadow: 0 0 0 1px rgba(233, 238, 250, 0.12), 0 14px 30px -12px rgba(0, 0, 0, 0.75); cursor: pointer; }
+.ed-panel {
+  flex: none; width: 300px; overflow-y: auto; background: var(--sf-win); border: 1px solid var(--borde-fuerte); border-radius: 16px;
+  padding: 12px; display: flex; flex-direction: column; gap: 8px; box-shadow: var(--sombra-win);
+}
+.ed-panel h3 { margin: 0; font-family: var(--font-display); font-style: italic; font-weight: 800; font-size: 1.2rem; color: #fff; line-height: 1.1; }
+.ed-txt { color: var(--txt-2); font-size: .82rem; line-height: 1.35; margin: 0; }
+.ed-txt b { color: var(--txt-1); }
+.ed-pie { margin-top: auto; padding-top: 4px; }
+.ed-ayuda { margin: 0; padding-left: 18px; color: var(--txt-2); font-size: .82rem; line-height: 1.4; display: flex; flex-direction: column; gap: 4px; }
+.ed-ayuda b { color: #fff; }
+.ed-tag { font-size: .75rem; font-weight: 800; border-radius: 8px; padding: 4px 8px; }
+.ed-tag-c { color: var(--balon); background: rgba(245, 197, 24, .12); border: 1px solid rgba(245, 197, 24, .45); }
+.ed-tag-a { color: var(--txt-mal); background: rgba(229, 72, 77, .12); border: 1px solid rgba(229, 72, 77, .45); }
+.ed-antes { color: var(--txt-2); font-size: .78rem; text-decoration: line-through; text-decoration-color: rgba(233, 238, 250, .35); }
+.ed-btn {
+  --c: 233, 238, 250; min-height: 40px; border-radius: 12px; padding: 6px 10px; cursor: pointer; text-align: center;
+  font: 700 .85rem var(--font-body); color: #fff;
+  background: linear-gradient(135deg, rgba(var(--c), 0.2), rgba(var(--c), 0.06)); border: 1px solid rgba(var(--c), 0.45); box-shadow: inset 0 -2px 0 rgba(var(--c), 0.7);
+}
+.ed-btn.azul { --c: var(--c-azul); } .ed-btn.rojo { --c: var(--c-rojo); } .ed-btn.verde { --c: var(--c-verde); } .ed-btn.peligro { --c: var(--c-peligro); }
+.ed-btn:active { transform: scale(.97); }
+.ed-fila { display: flex; gap: 6px; } .ed-fila .ed-btn { flex: 1; }
+.ed-campo { display: flex; flex-direction: column; gap: 3px; font-size: .75rem; color: var(--txt-2); font-weight: 600; }
+.ed-campo select { width: 100%; }
+.ed-horas { display: flex; gap: 8px; } .ed-horas .ed-campo { flex: 1; min-width: 0; }
+.ed-avisos { font-size: .78rem; display: flex; flex-direction: column; gap: 3px; }
+.ed-avisos:empty { display: none; }
+.ed-ok { color: #BDF5D8; background: rgba(52, 199, 132, .12); border: 1px solid rgba(52, 199, 132, .45); border-radius: 8px; padding: 5px 8px; }
+.ed-item { border: 1px solid var(--borde); background: var(--sf-fila); border-radius: 10px; padding: 6px 9px; font-size: .82rem; display: flex; flex-direction: column; }
+.ed-item b { color: #fff; } .ed-item span { color: var(--txt-2); font-size: .76rem; }
+.ed-item-a { border-color: rgba(229, 72, 77, .5); }
+/* Pantallas bajas (móvil en horizontal): panel más compacto */
+@media (max-height: 520px) {
+  .ed-panel { width: 270px; padding: 10px; gap: 6px; }
+  .ed-panel h3 { font-size: 1.05rem; }
+  .ed-btn { min-height: 34px; font-size: .8rem; }
+  .ed-panel select { min-height: 34px !important; height: 34px; font-size: .85rem !important; padding-top: 0 !important; padding-bottom: 0 !important; }
+  .ed-red, .ed-pil, .ed-barra .ed-equipo { height: 32px; min-height: 32px; }
+  .ed-red { width: 32px; }
+}
+/* Móvil en vertical: el calendario arriba y el panel abajo */
+@media (orientation: portrait) and (max-width: 900px) {
+  .ed-barra { flex-wrap: wrap; overflow: visible; row-gap: 6px; }
+  .ed-ayuda { display: none; }
+  .ed-cuerpo { flex-direction: column; }
+  .ed-panel { width: auto; max-height: 46%; flex: none; }
+  .ed-area { flex: 1; }
+}

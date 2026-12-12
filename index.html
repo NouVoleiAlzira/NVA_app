@@ -240,15 +240,7 @@
     <button class="btn-pdf-mode2" style="margin-bottom:10px;" onclick="openHistorial()">📜 Historial de cambios</button>
     <button class="btn-pdf-mode2" style="margin-bottom:10px;" onclick="openAvisos()">⚠️ Mensaje de aviso</button>
     <button class="btn-pdf-mode2" style="margin-bottom:10px;" onclick="openRegistrosPendientes()">📥 Registros pendientes</button>
-    <button class="btn-pdf-mode2" style="margin-bottom:10px;" onclick="openModEntrenos()">✏️ Modificar entrenamientos</button>
-    <div style="display:flex; gap:8px; margin-bottom:10px;">
-      <button class="btn-pdf-mode2" id="btnDeselEntrenos" style="flex:1; min-width:0; margin-bottom:0;" onclick="nvaDeselEntrenos()">🚫 Deselección entrenamientos</button>
-      <button class="btn-pdf-mode2" style="flex:1; min-width:0; margin-bottom:0;" onclick="openDeselPartidos()">🚫 Deselección partidos</button>
-    </div>
-    <div style="display:flex; gap:8px;">
-      <button class="btn-pdf-mode2" style="flex:1; min-width:0; margin-bottom:0;" onclick="openDeselEquipos()">🚫 Deselección equipos</button>
-      <button class="btn-pdf-mode2" id="btnPaginaPublicaAct" style="flex:1; min-width:0; margin-bottom:0;" onclick="nvaActualizarPaginaPublica()">🔄 Actualizar página pública</button>
-    </div>
+    <button class="btn-pdf-mode2" style="margin-bottom:0;" onclick="openModEntrenos()">✏️ Modificar entrenamientos <span class="badge me-badge" id="meBadge" title="Cambios sin publicar en la página pública" hidden></span></button>
     </div>
     </div>
 
@@ -705,25 +697,6 @@
       <p class="hist-estado">Marca los partidos que se han anulado: no se pedirá su registro.</p>
       <div class="hist-estado anul-motivo-fila">Motivo: <b class="anul-motivo" id="anulMotivoPartidos"></b> <button class="hist-chip" onclick="anulCambiarMotivoPartidos()">Cambiar motivo</button></div>
       <div class="hist-list" id="anulPartidos"></div>
-    </div>
-  </div>
-
-  <!-- MODAL: MODIFICAR ENTRENAMIENTOS (modificar-entrenos.js) -->
-  <div class="modal-backdrop" id="modalModEntrenos" onclick="if(event.target===this)closeModEntrenos()">
-    <div class="modal-box hist-box">
-      <div class="modal-header">
-        <div class="modal-title">✏️ Modificar entrenamientos</div>
-        <button class="hist-cerrar" onclick="closeModEntrenos()" aria-label="Cerrar">✕</button>
-      </div>
-      <div class="me-sem">
-        <button class="hist-chip" id="meSemPrev" onclick="meSemana(-1)" aria-label="Semana anterior">‹</button>
-        <div class="me-sem-txt" id="meSemTxt" aria-live="polite"></div>
-        <button class="hist-chip" id="meSemNext" onclick="meSemana(1)" aria-label="Semana siguiente">›</button>
-      </div>
-      <select class="app-select me-equipo" id="meEquipo" aria-label="Equipo" onchange="meFiltro(this.value)"></select>
-      <button class="hist-chip me-campo-dia" onclick="meCampoDia()">🏟️ Cambiar todo un campo un día</button>
-      <p class="hist-estado">Toca un entrenamiento para cambiar, solo ese día, el pabellón o pista, la hora o el día; o cambia de golpe todo un campo un día. El horario habitual no cambia.</p>
-      <div class="hist-list" id="meLista"></div>
     </div>
   </div>
 

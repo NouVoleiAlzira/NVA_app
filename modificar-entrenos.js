@@ -1,24 +1,39 @@
 // ===== «Modificar entrenamientos» (Dirección NVA › Control de registros) =====
-// Cambia un entrenamiento ya programado SOLO en una fecha concreta: otra
-// pista o pabellón (p. ej. porque el campo no está disponible), otra hora u
-// otro día de esa misma semana. El horario habitual (Horarios.json) no se
-// toca. El cambio se guarda en Historial/anulaciones.json («cambios», ver
-// anulaciones.js), sale en el calendario semanal con «CAMBIADO», en los
-// avisos de registros pendientes, en la página pública y en el Historial de
-// cambios (con «Deshacer»).
+// Un solo botón para todo lo que se cambia de una semana concreta. Abre el
+// calendario semanal a pantalla completa (en el móvil se pide girar a
+// horizontal), con zoom (− / +, pellizco con dos dedos o Ctrl + rueda).
+// Se toca en el calendario:
+//   · un entrenamiento → cambiar pista, hora o día (también arrastrándolo),
+//     volver a su horario habitual, anularlo o reactivarlo;
+//   · la cabecera de un pabellón o pista → mover todos sus entrenamientos de
+//     ese día a otro sitio, o anularlos;
+//   · la cabecera de un día → anular o reactivar el día entero.
+// Arriba: semana, filtro de equipo, zoom, 🏐 Partidos (anular partidos),
+// 👥 Equipos (equipos que no registran) y 🔄 Publicar (página pública, con
+// los cambios aún sin publicar).
+// Solo cambia esa fecha: el horario habitual (Horarios.json) no se toca. Todo
+// se guarda en Historial/anulaciones.json (ver anulaciones.js) y sale en el
+// Historial de cambios con «Deshacer».
 (function () {
   "use strict";
   const DIAS = ["Lunes", "Martes", "Miércoles", "Jueves", "Viernes"];
-  const MIN_SEM = -1, MAX_SEM = 8;
-  let semana = 0, filtro = "", abierto = null;   // abierto = clave de la fila que se está editando
+  const MESES = ["ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic"];
+  const MIN_SEM = -1, MAX_SEM = 8, ZMIN = 1, ZMAX = 4;
+  const ALTO = 1500;     // alto lógico del dibujo (sin título, para que se vea más grande)
+  let semana = 0, filtro = "", zoom = 1;
+  let sel = null;        // { tipo: "entreno", e } | { tipo: "campo", day, fecha, courts, nombre } | { tipo: "dia", day, fecha }
+  let vista = "";        // "" (acciones) | "cambiar" | "mover"
+  let fantasma = null;   // { day, courtId, s, e, texto } sitio nuevo mientras se cambia
+  let form = null;       // valores del formulario de cambio { fecha, courtId, start, end }
+  let dib = null;        // geometría del último dibujo
+  let abierto = false, pantalla = false, arrastrando = null, sinClick = false;
 
+  const $ = id => document.getElementById(id);
   const esc = s => escapeHtml(String(s == null ? "" : s));   // de app.js
   const ymd = d => d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");
-  function lunes(off) { const d = new Date(); d.setHours(12, 0, 0, 0); d.setDate(d.getDate() - ((d.getDay() + 6) % 7) + 7 * off); return d; }
-  function diasSemana() {
-    const l = lunes(semana);
-    return DIAS.map((n, i) => { const d = new Date(l); d.setDate(l.getDate() + i); return { n, f: ymd(d), corto: n + " " + d.getDate() + "/" + (d.getMonth() + 1) }; });
-  }
+  function lunes(off) { const d = new Date(); d.setHours(0, 0, 0, 0); d.setDate(d.getDate() - ((d.getDay() + 6) % 7) + 7 * off); return d; }
+  const fechaDia = day => { const d = lunes(semana); d.setDate(d.getDate() + day - 1); return ymd(d); };
+  const dayDe = f => (new Date(f + "T12:00:00").getDay() + 6) % 7 + 1;
   function fmt(f) { const d = new Date(f + "T12:00:00"); return ["Domingo", "Lunes", "Martes", "Miércoles", "Jueves", "Viernes", "Sábado"][d.getDay()] + " " + d.getDate() + "/" + (d.getMonth() + 1); }
   function lugar(courtId) {
     const ci = hzCourtInfo(courtId);
@@ -27,215 +42,525 @@
   }
   const equipos = () => Object.keys(hz.trainings || {}).filter(k => hzTeamsMap()[k] && (hz.trainings[k] || []).length).sort((a, b) => a.localeCompare(b, "es"));
   const original = (team, id) => (hz.trainings[team] || []).find(t => String(t.id) === String(id));
+  const anulado = (team, f) => !!(window.nvaEntrenoAnulado && window.nvaEntrenoAnulado(team, f));
+  const sinConexion = () => { if (!navigator.onLine) nvaAviso("Sin conexión: el cambio se ve en este dispositivo, pero no se guardará para los demás hasta que vuelvas a guardarlo con conexión."); };
 
-  // Entrenamientos de la semana con los cambios aplicados, por día
-  function entrenosSemana() {
+  // Entrenamientos de un día (con los cambios aplicados), de todos los equipos
+  function delDia(f) {
     const out = [];
-    diasSemana().forEach(dia => equipos().forEach(team => {
-      if (filtro && team !== filtro) return;
-      window.nvaEntrenosDelDia(team, dia.f, hz.trainings[team]).forEach(t => {
-        const de = t.de || dia.f, o = original(team, t.id);
-        if (!o) return;
-        out.push({ team, id: String(t.id), fecha: dia.f, de, courtId: t.courtId, start: t.start, end: t.end, cambiado: !!t.de, o, clave: team + "|" + de + "|" + t.id });
-      });
+    equipos().forEach(team => window.nvaEntrenosDelDia(team, f, hz.trainings[team]).forEach(t => {
+      const o = original(team, t.id);
+      if (!o) return;
+      const de = t.de || f;
+      out.push({ team, id: String(t.id), fecha: f, de, courtId: t.courtId, start: t.start, end: t.end, cambiado: !!t.de, o, clave: team + "|" + de + "|" + t.id });
     }));
-    return out.sort((a, b) => (a.fecha + a.start + a.team) < (b.fecha + b.start + b.team) ? -1 : 1);
+    return out.sort((a, b) => (a.start + a.team) < (b.start + b.team) ? -1 : 1);
+  }
+  const mismoEntreno = (a, b) => a && b && a.team === b.team && a.id === b.id && a.de === b.de;
+
+  // ---------- Ventana ----------
+  function crear() {
+    const ov = document.createElement("div");
+    ov.id = "edFull"; ov.className = "ed-full";
+    ov.setAttribute("role", "dialog"); ov.setAttribute("aria-modal", "true"); ov.setAttribute("aria-label", "Modificar entrenamientos");
+    ov.innerHTML = `
+      <div class="ed-barra">
+        <button type="button" class="ed-red" data-a="semAnt" aria-label="Semana anterior">‹</button>
+        <div class="ed-sem" id="edSem" aria-live="polite"></div>
+        <button type="button" class="ed-red" data-a="semSig" aria-label="Semana siguiente">›</button>
+        <select class="app-select ed-equipo" id="edEquipo" aria-label="Equipo"></select>
+        <button type="button" class="ed-red" data-a="zMenos" aria-label="Alejar">−</button>
+        <button type="button" class="ed-red" data-a="zMas" aria-label="Acercar">+</button>
+        <button type="button" class="ed-pil" data-a="partidos">🏐 Partidos</button>
+        <button type="button" class="ed-pil" data-a="equipos">👥 Equipos</button>
+        <span class="ed-hueco"></span>
+        <button type="button" class="ed-pil ed-publicar" id="edPublicar" data-a="publicar">🔄 Publicar</button>
+        <button type="button" class="ed-red ed-x" data-a="cerrar" aria-label="Cerrar">✕</button>
+      </div>
+      <div class="ed-cuerpo">
+        <div class="ed-area" id="edArea"><canvas id="edCanvas" class="ed-canvas"></canvas></div>
+        <div class="ed-panel" id="edPanel"></div>
+      </div>`;
+    document.body.appendChild(ov);
+    ov.querySelector(".ed-barra").addEventListener("click", ev => {
+      const b = ev.target.closest("[data-a]");
+      if (!b) return;
+      const a = b.dataset.a;
+      if (a === "semAnt" || a === "semSig") { semana = Math.max(MIN_SEM, Math.min(MAX_SEM, semana + (a === "semAnt" ? -1 : 1))); limpiar(); pintar(); }
+      else if (a === "zMenos" || a === "zMas") { const r = $("edArea").getBoundingClientRect(); ponerZoom(zoom * (a === "zMas" ? 1.4 : 1 / 1.4), r.left + r.width / 2, r.top + r.height / 2); }
+      else if (a === "partidos") window.openDeselPartidos();
+      else if (a === "equipos") window.openDeselEquipos();
+      else if (a === "publicar") window.nvaActualizarPaginaPublica(b);
+      else if (a === "cerrar") window.closeModEntrenos();
+    });
+    $("edEquipo").addEventListener("change", e => { filtro = e.target.value; pintar(); });
+    const cv = $("edCanvas"), area = $("edArea");
+    cv.addEventListener("click", tocar);
+    cv.addEventListener("pointerdown", arrastreInicio);
+    cv.addEventListener("pointermove", arrastreMover);
+    cv.addEventListener("pointerup", arrastreFin);
+    cv.addEventListener("pointercancel", () => { if (arrastrando) { arrastrando = null; fantasma = null; dibujar(); } });
+    // El dedo sobre el entreno elegido lo arrastra (no desplaza la vista)
+    cv.addEventListener("touchstart", ev => { if (ev.touches.length === 1 && sobreElegido(ev.touches[0].clientX, ev.touches[0].clientY)) ev.preventDefault(); }, { passive: false });
+    // Pellizco con dos dedos = zoom; Ctrl + rueda en el ordenador
+    let pinza = null;
+    const dist = t => Math.hypot(t[0].clientX - t[1].clientX, t[0].clientY - t[1].clientY);
+    area.addEventListener("touchstart", ev => { if (ev.touches.length === 2) { pinza = { d: dist(ev.touches), z: zoom }; ev.preventDefault(); } }, { passive: false });
+    area.addEventListener("touchmove", ev => {
+      if (!pinza || ev.touches.length !== 2) return;
+      ev.preventDefault();
+      ponerZoom(pinza.z * dist(ev.touches) / pinza.d, (ev.touches[0].clientX + ev.touches[1].clientX) / 2, (ev.touches[0].clientY + ev.touches[1].clientY) / 2);
+    }, { passive: false });
+    area.addEventListener("touchend", ev => { if (ev.touches.length < 2) pinza = null; });
+    area.addEventListener("wheel", ev => { if (!ev.ctrlKey) return; ev.preventDefault(); ponerZoom(zoom * (ev.deltaY < 0 ? 1.15 : 1 / 1.15), ev.clientX, ev.clientY); }, { passive: false });
+    return ov;
   }
 
-  // Avisos del formulario: pista sin disponibilidad, solapes en la pista y en el equipo
+  // ---------- Dibujo ----------
+  function opciones() {
+    const mon = lunes(semana), fri = new Date(mon); fri.setDate(mon.getDate() + 4);
+    const area = $("edArea");
+    const W = area.clientHeight > 0 ? ALTO * area.clientWidth / area.clientHeight : 0;
+    const fx = x => fechaDia(x.day);
+    return {
+      subtitle: `Semana del ${mon.getDate()} ${MESES[mon.getMonth()]} al ${fri.getDate()} ${MESES[fri.getMonth()]} ${fri.getFullYear()}`,
+      dayLabels: [0, 1, 2, 3, 4].map(i => { const d = new Date(mon); d.setDate(mon.getDate() + i); return String(d.getDate()); }),
+      _mon: mon, W: Math.min(W, 2970 * 2.2), H: ALTO, sinTitulo: true,
+      anulado: x => anulado(x.key, fx(x)),
+      motivo: x => window.nvaMotivoEntreno ? window.nvaMotivoEntreno(x.key, fx(x)) : "",
+      diaAnulado: day => !!(window.nvaDiaAnulado && window.nvaDiaAnulado(fechaDia(day))),
+      atenuar: x => !!filtro && x.key !== filtro,
+      resaltar: x => sel && sel.tipo === "entreno" && x.key === sel.e.team && String(x.id) === sel.e.id && (x.de || fx(x)) === sel.e.de,
+      colResaltada: sel && sel.tipo === "campo" ? { day: sel.day, courts: sel.courts } : null,
+      diaResaltado: sel && sel.tipo === "dia" ? sel.day : 0,
+      fantasma,
+      hits: [], dayHits: [], courtHits: [], colGeo: [], geo: {}
+    };
+  }
+  function dibujar() {
+    const cv = $("edCanvas");
+    if (!cv) return;
+    const o = opciones();
+    hzDrawSchedule(cv, o);
+    dib = o;
+    tamano();
+  }
+  // Tamaño en pantalla: a zoom 1 cabe entero; con zoom se desplaza con el dedo
+  function tamano() {
+    const cv = $("edCanvas"), area = $("edArea");
+    if (!cv.width) return;
+    const base = Math.min(area.clientWidth, area.clientHeight * cv.width / cv.height);
+    cv.style.width = Math.round(base * zoom) + "px";
+    cv.style.height = Math.round(base * zoom * cv.height / cv.width) + "px";
+  }
+  function ponerZoom(z, cx, cy) {
+    const cv = $("edCanvas"), area = $("edArea");
+    const r = cv.getBoundingClientRect();
+    const fx = (cx - r.left) / r.width, fy = (cy - r.top) / r.height;
+    zoom = Math.max(ZMIN, Math.min(ZMAX, z));
+    tamano();
+    const r2 = cv.getBoundingClientRect();
+    area.scrollLeft += r2.left + fx * r2.width - cx;
+    area.scrollTop += r2.top + fy * r2.height - cy;
+  }
+  // En vertical el dibujo saldría muy pequeño: se amplía hasta llenar el alto (empieza por el lunes)
+  function zoomInicial() {
+    const cv = $("edCanvas"), area = $("edArea");
+    if (!cv.width || area.clientHeight <= area.clientWidth) { zoom = 1; tamano(); return; }
+    const base = Math.min(area.clientWidth, area.clientHeight * cv.width / cv.height);
+    zoom = Math.max(ZMIN, Math.min(ZMAX, area.clientHeight / (base * cv.height / cv.width)));
+    tamano();
+    area.scrollLeft = 0; area.scrollTop = 0;
+  }
+  function pintar() {
+    if (!abierto) return;
+    $("edSem").innerHTML = (() => {
+      const cual = semana === 0 ? "Esta semana" : semana === 1 ? "Próxima semana" : semana === -1 ? "Semana anterior" : "Dentro de " + semana + " semanas";
+      const l = lunes(semana), v = new Date(l); v.setDate(l.getDate() + 4);
+      return `<small>${cual}</small>${l.getDate()}/${l.getMonth() + 1} – ${v.getDate()}/${v.getMonth() + 1}`;
+    })();
+    document.querySelector('#edFull [data-a="semAnt"]').disabled = semana <= MIN_SEM;
+    document.querySelector('#edFull [data-a="semSig"]').disabled = semana >= MAX_SEM;
+    const eqs = equipos();
+    if (filtro && eqs.indexOf(filtro) < 0) filtro = "";
+    $("edEquipo").innerHTML = `<option value="">Todos los equipos</option>` + eqs.map(k => `<option value="${esc(k)}"${k === filtro ? " selected" : ""}>${esc(k)}</option>`).join("");
+    refrescarSel();
+    dibujar();
+    panel();
+    pintarPublicar();
+  }
+  // Tras un cambio, lo elegido se vuelve a buscar (puede haberse movido)
+  function refrescarSel() {
+    if (!sel || sel.tipo !== "entreno") return;
+    const e = sel.e;
+    let nuevo = null;
+    for (let d = 1; d <= 5 && !nuevo; d++) nuevo = delDia(fechaDia(d)).find(x => x.team === e.team && x.id === e.id && x.de === e.de) || null;
+    if (!nuevo) {   // ha vuelto a su horario habitual (de = fecha original)
+      for (let d = 1; d <= 5 && !nuevo; d++) nuevo = delDia(fechaDia(d)).find(x => x.team === e.team && x.id === e.id && x.fecha === e.de && !x.cambiado) || null;
+    }
+    if (nuevo) sel.e = nuevo; else limpiar();
+  }
+  function limpiar() { sel = null; vista = ""; fantasma = null; form = null; }
+
+  // ---------- Toques ----------
+  function punto(clientX, clientY) {
+    const cv = $("edCanvas"), r = cv.getBoundingClientRect();
+    return { x: (clientX - r.left) * cv.width / r.width, y: (clientY - r.top) * cv.height / r.height };
+  }
+  function dentro(px, py, pts) {
+    let ins = false;
+    for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) {
+      const xi = pts[i][0], yi = pts[i][1], xj = pts[j][0], yj = pts[j][1];
+      if (((yi > py) !== (yj > py)) && (px < (xj - xi) * (py - yi) / (yj - yi) + xi)) ins = !ins;
+    }
+    return ins;
+  }
+  const enCaja = (p, h) => p.x >= h.x && p.x <= h.x + h.w && p.y >= h.y && p.y <= h.y + h.h;
+  function entrenoEn(p) {
+    if (!dib) return null;
+    for (let i = dib.hits.length - 1; i >= 0; i--) {
+      const h = dib.hits[i];
+      if (dentro(p.x, p.y, h.pts)) {
+        const f = fechaDia(h.day);
+        return delDia(f).find(e => e.team === h.key && e.id === String(h.sesion.id) && e.de === (h.sesion.de || f)) || null;
+      }
+    }
+    return null;
+  }
+  function sobreElegido(cx, cy) {
+    if (!sel || sel.tipo !== "entreno" || vista === "mover") return false;
+    const e = entrenoEn(punto(cx, cy));
+    return mismoEntreno(e, sel.e);
+  }
+  function tocar(ev) {
+    if (sinClick) { sinClick = false; return; }
+    if (!dib) return;
+    const p = punto(ev.clientX, ev.clientY);
+    const ch = dib.courtHits.find(h => enCaja(p, h) && h.courts.length);
+    if (ch) { elegir({ tipo: "campo", day: ch.day, fecha: fechaDia(ch.day), courts: ch.courts, nombre: ch.nombre }); return; }
+    const dh = dib.dayHits.find(h => enCaja(p, h));
+    if (dh) { elegir({ tipo: "dia", day: dh.day, fecha: fechaDia(dh.day) }); return; }
+    const e = entrenoEn(p);
+    if (e) { elegir({ tipo: "entreno", e }); return; }
+    if (vista !== "cambiar") { limpiar(); dibujar(); panel(); }
+  }
+  function elegir(s) {
+    if (vista === "cambiar" && s.tipo === "entreno" && sel && mismoEntreno(s.e, sel.e)) return;
+    sel = s; vista = ""; fantasma = null; form = null;
+    dibujar(); panel();
+  }
+
+  // Arrastrar el entreno elegido a otra pista u hora
+  function arrastreInicio(ev) {
+    if (ev.pointerType === "mouse" && ev.button !== 0) return;
+    if (!sobreElegido(ev.clientX, ev.clientY)) return;
+    const p = punto(ev.clientX, ev.clientY), g = dib.geo;
+    const s0 = hzT2M(form ? form.start : sel.e.start);
+    arrastrando = { x: ev.clientX, y: ev.clientY, movido: false, off: g.rangeStart + (p.y - g.bodyY) / g.rowH * 30 - s0 };
+    try { ev.target.setPointerCapture(ev.pointerId); } catch (e) {}
+  }
+  let rafArr = 0;
+  function arrastreMover(ev) {
+    if (!arrastrando) return;
+    if (!arrastrando.movido && Math.hypot(ev.clientX - arrastrando.x, ev.clientY - arrastrando.y) < 8) return;
+    arrastrando.movido = true;
+    const p = punto(ev.clientX, ev.clientY), g = dib.geo, e = sel.e;
+    const col = dib.colGeo.find(c => p.x >= c.x && p.x < c.x + c.w);
+    if (!col) return;
+    const dur = hzT2M(form ? form.end : e.end) - hzT2M(form ? form.start : e.start);
+    let s = Math.round((g.rangeStart + (p.y - g.bodyY) / g.rowH * 30 - arrastrando.off) / 15) * 15;
+    s = Math.max(HZ_MIN, Math.min(HZ_MAX - dur, s));
+    form = { fecha: fechaDia(col.day), courtId: col.courtId, start: hzM2T(s), end: hzM2T(s + dur) };
+    fantasma = { day: col.day, courtId: col.courtId, s, e: s + dur, texto: hzLabelParts(hzTeamsMap()[e.team], e.team).suf || e.team };
+    if (!rafArr) rafArr = requestAnimationFrame(() => { rafArr = 0; dibujar(); });
+  }
+  function arrastreFin() {
+    if (!arrastrando) return;
+    const movido = arrastrando.movido;
+    arrastrando = null;
+    if (!movido) return;
+    sinClick = true; setTimeout(() => { sinClick = false; }, 400);
+    vista = "cambiar";
+    dibujar(); panel();
+  }
+
+  // ---------- Panel lateral ----------
+  function boton(acc, txt, clase) { return `<button type="button" class="ed-btn ${clase || ""}" data-acc="${acc}">${txt}</button>`; }
+  function panel() {
+    const pn = $("edPanel");
+    if (!pn) return;
+    let h = "";
+    if (!sel) {
+      h = `<h3>✏️ Modificar entrenamientos</h3>
+        <p class="ed-txt">Toca en el calendario un entreno, la cabecera de un pabellón o pista, o la de un día.</p>
+        <ul class="ed-ayuda"><li><b>Un entreno</b>: cambiar pista, hora o día, o anularlo.</li>
+        <li><b>La cabecera de un pabellón o pista</b>: mover o anular todos sus entrenos ese día.</li>
+        <li><b>La cabecera de un día</b>: anular o reactivar el día entero.</li></ul>
+        <p class="ed-txt">Con − / + o con dos dedos haces zoom. Solo cambia esa semana: el horario habitual no se toca.</p>`;
+    } else if (sel.tipo === "entreno") h = vista === "cambiar" ? panelCambiar() : panelEntreno();
+    else if (sel.tipo === "campo") h = vista === "mover" ? panelMover() : panelCampo();
+    else h = panelDia();
+    pn.innerHTML = h;
+    pn.scrollTop = 0;
+    pn.querySelectorAll("[data-acc]").forEach(b => b.addEventListener("click", () => accion(b.dataset.acc)));
+    if (vista === "cambiar") enlazarCambiar();
+    if (vista === "mover") enlazarMover();
+  }
+  function panelEntreno() {
+    const e = sel.e, an = anulado(e.team, e.fecha), diaAn = window.nvaDiaAnulado && window.nvaDiaAnulado(e.fecha);
+    const mot = an && window.nvaMotivoEntreno ? window.nvaMotivoEntreno(e.team, e.fecha) : "";
+    const antes = e.cambiado ? `<div class="ed-antes">Antes: ${esc(e.de !== e.fecha ? fmt(e.de) + " · " : "")}${esc(e.o.start)}–${esc(e.o.end)} · ${esc(lugar(e.o.courtId))}</div>` : "";
+    return `<h3>${esc(e.team)}</h3>
+      <div class="ed-txt">${esc(fmt(e.fecha))} · ${esc(e.start)}–${esc(e.end)}<br>${esc(lugar(e.courtId))}</div>
+      ${e.cambiado ? '<div class="ed-tag ed-tag-c">✏️ CAMBIADO</div>' : ""}${an ? `<div class="ed-tag ed-tag-a">🚫 ANULADO${mot ? " · " + esc((window.nvaIcoMotivo ? window.nvaIcoMotivo(mot) + " " : "") + mot) : ""}</div>` : ""}${antes}
+      ${boton("cambiar", "✏️ Cambiar pista, hora o día", "azul")}
+      ${e.cambiado ? boton("habitual", "↩ Volver a su horario habitual") : ""}
+      ${an ? (diaAn ? `<div class="ed-txt">Está anulado todo el ${esc(fmt(e.fecha))}: para reactivarlo toca la cabecera del día.</div>` : boton("reactivar", "✅ Quitar la anulación", "verde")) : boton("anular", "🚫 Anular este entreno", "peligro")}
+      ${boton("filtro", filtro === e.team ? "👥 Ver todos los equipos" : "📅 Ver solo este equipo")}
+      <p class="ed-txt ed-pie">Solo cambia este día. También puedes arrastrar el entreno a otra pista u hora.</p>`;
+  }
+  function panelCambiar() {
+    const e = sel.e, v = form || { fecha: e.fecha, courtId: e.courtId, start: e.start, end: e.end };
+    form = v;
+    const dOpts = [1, 2, 3, 4, 5].map(d => { const f = fechaDia(d); return `<option value="${f}"${f === v.fecha ? " selected" : ""}>${esc(fmt(f))}</option>`; }).join("");
+    return `<h3>✏️ Cambiar · ${esc(e.team)}</h3>
+      <div class="ed-txt">Ahora: ${esc(fmt(e.fecha))} · ${esc(e.start)}–${esc(e.end)} · ${esc(lugar(e.courtId))}</div>
+      <label class="ed-campo"><span>Día</span><select class="app-select" data-k="fecha" aria-label="Día">${dOpts}</select></label>
+      <label class="ed-campo"><span>Pabellón y pista</span><select class="app-select" data-k="courtId" aria-label="Pabellón y pista">${hzCourtOptions(v.courtId)}</select></label>
+      <div class="ed-horas">
+        <label class="ed-campo"><span>Inicio</span><select class="app-select" data-k="start" aria-label="Hora de inicio">${hzTimeOpts(HZ_MIN, HZ_MAX - 15, v.start, "Inicio")}</select></label>
+        <label class="ed-campo"><span>Fin</span><select class="app-select" data-k="end" aria-label="Hora de fin">${hzTimeOpts(HZ_MIN + 15, HZ_MAX, v.end, "Fin")}</select></label>
+      </div>
+      <div class="ed-avisos" id="edAvisos"></div>
+      <div class="ed-fila">${boton("guardar", "💾 Guardar", "rojo")}${boton("volver", "Cancelar")}</div>`;
+  }
+  function enlazarCambiar() {
+    const pn = $("edPanel"), e = sel.e;
+    const revisar = () => {
+      $("edAvisos").innerHTML = avisos(e, form).map(a => `<div class="${a.t === "w" ? "hz-warn" : a.t === "ok" ? "ed-ok" : "hz-info"}">${a.t === "w" ? "⚠️" : a.t === "ok" ? "✓" : "ℹ️"} ${esc(a.m)}</div>`).join("");
+      const s = hzT2M(form.start), en = hzT2M(form.end);
+      const igual = form.fecha === e.fecha && form.courtId === e.courtId && form.start === e.start && form.end === e.end;
+      fantasma = !igual && form.courtId && en > s ? { day: dayDe(form.fecha), courtId: form.courtId, s, e: en, texto: hzLabelParts(hzTeamsMap()[e.team], e.team).suf || e.team } : null;
+      dibujar();
+    };
+    pn.querySelectorAll("select[data-k]").forEach(s => s.addEventListener("change", () => {
+      const k = s.dataset.k;
+      if (k === "start") {   // el fin se mueve para mantener la duración
+        const dur = hzT2M(form.end) - hzT2M(form.start), fin = pn.querySelector('[data-k="end"]');
+        const nuevo = hzM2T(Math.min(hzT2M(s.value) + (dur > 0 ? dur : 90), HZ_MAX));
+        if (!Array.from(fin.options).some(o => o.value === nuevo)) fin.insertAdjacentHTML("beforeend", `<option value="${nuevo}">${nuevo}</option>`);
+        fin.value = nuevo; form.end = nuevo;
+      }
+      form[k] = s.value;
+      revisar();
+    }));
+    revisar();
+  }
+  // Avisos del cambio: pista sin disponibilidad, solapes en la pista y en el equipo
   function avisos(e, v) {
     const out = [];
     const ci = hzCourtInfo(v.courtId);
     if (!ci) return out;
-    const dow = (new Date(v.fecha + "T12:00:00").getDay() + 6) % 7 + 1;
     const s = hzT2M(v.start), en = hzT2M(v.end);
-    if (!(en > s)) { out.push({ t: "w", m: "La hora de fin tiene que ser posterior a la de inicio." }); return out; }
-    const av = hzAvail(ci.court, dow);
+    if (!(en > s)) return [{ t: "w", m: "La hora de fin tiene que ser posterior a la de inicio." }];
+    const av = hzAvail(ci.court, dayDe(v.fecha));
     if (!av.some(([a, b]) => s >= a && en <= b)) out.push({ t: "i", m: av.length
       ? "Fuera del horario habitual de la pista (" + av.map(x => hzM2T(x[0]) + "–" + hzM2T(x[1])).join(", ") + ")."
       : "La pista no suele estar disponible ese día." });
-    equipos().forEach(team => window.nvaEntrenosDelDia(team, v.fecha, hz.trainings[team]).forEach(t => {
-      if (team === e.team && String(t.id) === e.id && (t.de || v.fecha) === e.de) return;   // él mismo
+    let choque = false;
+    delDia(v.fecha).forEach(t => {
+      if (mismoEntreno(t, e)) return;
       if (hzT2M(t.start) < en && hzT2M(t.end) > s) {
-        if (team === e.team) out.push({ t: "w", m: "El equipo ya tiene otro entrenamiento a esa hora (" + t.start + "–" + t.end + ")." });
-        else if (t.courtId === v.courtId) out.push({ t: "i", m: "Coincide en la misma pista con " + team + " (" + t.start + "–" + t.end + ")." });
+        if (t.team === e.team) out.push({ t: "w", m: "El equipo ya tiene otro entrenamiento a esa hora (" + t.start + "–" + t.end + ")." });
+        else if (t.courtId === v.courtId) { choque = true; out.push({ t: "i", m: "Coincide en la misma pista con " + t.team + " (" + t.start + "–" + t.end + ")." }); }
       }
-    }));
+    });
+    if (!choque && !out.length) out.push({ t: "ok", m: "Pista libre a esa hora." });
     return out;
   }
-
-  function formHtml(e) {
-    const dias = diasSemana();
-    const dOpts = dias.map(d => `<option value="${d.f}"${d.f === e.fecha ? " selected" : ""}>${esc(d.corto)}</option>`).join("");
-    return `<div class="me-form" data-clave="${esc(e.clave)}">
-      <label class="me-campo"><span>Día</span><select class="app-select" data-k="fecha" aria-label="Día">${dOpts}</select></label>
-      <label class="me-campo"><span>Pabellón y pista</span><select class="app-select" data-k="courtId" aria-label="Pabellón y pista">${hzCourtOptions(e.courtId)}</select></label>
-      <div class="me-horas">
-        <label class="me-campo"><span>Inicio</span><select class="app-select" data-k="start" aria-label="Hora de inicio">${hzTimeOpts(HZ_MIN, HZ_MAX - 15, e.start, "Inicio")}</select></label>
-        <label class="me-campo"><span>Fin</span><select class="app-select" data-k="end" aria-label="Hora de fin">${hzTimeOpts(HZ_MIN + 15, HZ_MAX, e.end, "Fin")}</select></label>
-      </div>
-      <div class="me-avisos"></div>
-      <div class="me-botones">
-        <button class="hist-chip on" data-acc="guardar">💾 Guardar cambio</button>
-        ${e.cambiado ? `<button class="hist-chip" data-acc="restaurar">↩ Horario habitual</button>` : ""}
-        <button class="hist-chip" data-acc="cancelar">Cancelar</button>
-      </div>
-    </div>`;
+  function panelCampo() {
+    const lista = delDia(sel.fecha).filter(t => sel.courts.indexOf(t.courtId) >= 0);
+    const todosAn = lista.length && lista.every(t => anulado(t.team, t.fecha));
+    const filas = lista.map(t => `<div class="ed-item${anulado(t.team, t.fecha) ? " ed-item-a" : ""}"><b>${esc(t.team)}</b><span>${esc(t.start)}–${esc(t.end)}${sel.courts.length > 1 ? " · " + esc(lugar(t.courtId)) : ""}${anulado(t.team, t.fecha) ? " · ANULADO" : ""}</span></div>`).join("");
+    return `<h3>🏟️ ${esc(sel.nombre)}</h3>
+      <div class="ed-txt">${esc(fmt(sel.fecha))} · ${lista.length ? lista.length + " entreno" + (lista.length > 1 ? "s" : "") : "sin entrenos"}</div>
+      ${filas}
+      ${lista.length ? boton("mover", "🏟️ Mover todo a otro sitio", "azul") : ""}
+      ${lista.length ? (todosAn ? boton("reactivarCampo", "✅ Quitar las anulaciones", "verde") : boton("anularCampo", "🚫 Anular todo " + (sel.courts.length > 1 ? "el pabellón" : "el campo"), "peligro")) : ""}
+      <p class="ed-txt ed-pie">Tocando la cabecera del día (${esc(DIAS[sel.day - 1].toUpperCase())}) eliges el día entero.</p>`;
+  }
+  function destinos() {
+    const out = [];
+    const venueO = sel.courts.length > 1 ? (hzCourtInfo(sel.courts[0]) || {}).venue : null;
+    hz.venues.forEach(v => {
+      if (venueO && v.id !== venueO.id && v.courts.length > 1) out.push({ valor: "v:" + v.id, texto: v.name + " (misma pista)" });
+      v.courts.forEach(c => { if (sel.courts.indexOf(c.id) < 0) out.push({ valor: "c:" + c.id, texto: lugar(c.id) }); });
+    });
+    return { out, venueO };
+  }
+  function panelMover() {
+    const { out } = destinos();
+    if (!form || !form.dst) form = { dst: out.length ? out[0].valor : "" };
+    return `<h3>🏟️ Mover · ${esc(sel.nombre)}</h3>
+      <div class="ed-txt">${esc(fmt(sel.fecha))}: todos sus entrenos pasan a otro sitio, a la misma hora.</div>
+      ${out.length ? `<label class="ed-campo"><span>¿A dónde?</span><select class="app-select" data-k="dst" aria-label="¿A dónde?">${out.map(o => `<option value="${esc(o.valor)}"${o.valor === form.dst ? " selected" : ""}>${esc(o.texto)}</option>`).join("")}</select></label>` : '<div class="hz-warn">No hay otro pabellón o pista. Añádelos en «Horarios de entrenamiento».</div>'}
+      <div id="edMoverLista"></div>
+      <div class="ed-fila">${out.length ? boton("guardarMover", "💾 Guardar", "rojo") : ""}${boton("volver", "Cancelar")}</div>`;
+  }
+  function pistaDestino(courtId) {
+    const { venueO } = destinos();
+    if (!form.dst.startsWith("v:")) return form.dst.slice(2);
+    const venueD = hz.venues.find(v => "v:" + v.id === form.dst);
+    const i = venueO ? venueO.courts.findIndex(c => c.id === courtId) : 0;
+    return (venueD.courts[i] || venueD.courts[0]).id;
+  }
+  function enlazarMover() {
+    const pn = $("edPanel");
+    const lista = () => delDia(sel.fecha).filter(t => sel.courts.indexOf(t.courtId) >= 0);
+    const ver = () => {
+      const box = $("edMoverLista");
+      if (box && form.dst) box.innerHTML = lista().map(t => `<div class="ed-item"><b>${esc(t.team)}</b><span>${esc(t.start)}–${esc(t.end)} → ${esc(lugar(pistaDestino(t.courtId)))}</span></div>`).join("");
+    };
+    const s = pn.querySelector('select[data-k="dst"]');
+    if (s) s.addEventListener("change", () => { form.dst = s.value; ver(); });
+    ver();
+  }
+  function panelDia() {
+    const lista = delDia(sel.fecha), an = window.nvaDiaAnulado && window.nvaDiaAnulado(sel.fecha);
+    const mot = an && window.nvaMotivoEntreno && lista.length ? window.nvaMotivoEntreno(lista[0].team, sel.fecha) : "";
+    return `<h3>📅 ${esc(fmt(sel.fecha))}</h3>
+      <div class="ed-txt">${lista.length} entreno${lista.length === 1 ? "" : "s"} ese día</div>
+      ${an ? `<div class="ed-tag ed-tag-a">🚫 DÍA ANULADO${mot ? " · " + esc((window.nvaIcoMotivo ? window.nvaIcoMotivo(mot) + " " : "") + mot) : ""}</div>` : ""}
+      ${an ? boton("reactivarDia", "✅ Reactivar el día", "verde") : boton("anularDia", "🚫 Anular el día entero", "peligro")}
+      <p class="ed-txt ed-pie">Por ejemplo un festivo o una alerta meteorológica: no se pedirá el registro de ningún entreno de ese día.</p>`;
   }
 
-  function pintar() {
-    const box = document.getElementById("meLista");
-    if (!box) return;
-    document.getElementById("meSemPrev").disabled = semana <= MIN_SEM;
-    document.getElementById("meSemNext").disabled = semana >= MAX_SEM;
-    const dias = diasSemana();
-    const cual = semana === 0 ? "Esta semana" : semana === 1 ? "Próxima semana" : semana === -1 ? "Semana anterior" : "Dentro de " + semana + " semanas";
-    document.getElementById("meSemTxt").innerHTML = `<small>${cual}</small>Del ${esc(dias[0].corto.replace("Lunes ", ""))} al ${esc(dias[4].corto.replace("Viernes ", ""))}`;
-    const sel = document.getElementById("meEquipo");
-    const eqs = equipos();
-    sel.innerHTML = `<option value="">Todos los equipos</option>` + eqs.map(k => `<option value="${esc(k)}"${k === filtro ? " selected" : ""}>${esc(k)}</option>`).join("");
-    if (!eqs.length) { box.innerHTML = '<p class="hist-vacio">No hay horarios de entrenamiento. Créalos en «Horarios de entrenamiento».</p>'; return; }
-    const lista = entrenosSemana();
-    if (!lista.length) { box.innerHTML = '<p class="hist-vacio">No hay entrenamientos esta semana.</p>'; return; }
-    let h = "", dia = "";
-    lista.forEach((e, i) => {
-      if (e.fecha !== dia) { dia = e.fecha; h += `<div class="hist-dia">${esc(fmt(dia))}</div>`; }
-      const anul = window.nvaEntrenoAnulado && window.nvaEntrenoAnulado(e.team, e.fecha);
-      const antes = e.cambiado ? `<div class="me-antes">Antes: ${esc(e.de !== e.fecha ? fmt(e.de) + " · " : "")}${esc(e.o.start)}–${esc(e.o.end)} · ${esc(lugar(e.o.courtId))}</div>` : "";
-      h += `<div class="me-fila${e.cambiado ? " me-cambiado" : ""}${anul ? " anul-si" : ""}" data-i="${i}">
-        <button class="me-linea" data-acc="abrir" aria-expanded="${abierto === e.clave}">
-          <span class="me-txt"><b>${esc(e.team)}</b>
-            <span class="me-hora">${esc(e.start)}–${esc(e.end)} · ${esc(lugar(e.courtId))}</span>
-            ${e.cambiado ? '<em class="me-tag">✏️ CAMBIADO</em>' : ""}${anul ? ' <em class="anul-tag">ANULADO</em>' : ""}
-            ${antes}</span>
-          <span class="me-ico" aria-hidden="true">${abierto === e.clave ? "▴" : "✏️"}</span>
-        </button>
-        ${abierto === e.clave ? formHtml(e) : ""}
-      </div>`;
-    });
-    box.innerHTML = h;
-    box.querySelectorAll(".me-fila").forEach(fila => {
-      const e = lista[Number(fila.dataset.i)];
-      fila.querySelector('[data-acc="abrir"]').addEventListener("click", () => { abierto = abierto === e.clave ? null : e.clave; pintar(); });
-      const form = fila.querySelector(".me-form");
-      if (!form) return;
-      const valor = () => { const v = {}; form.querySelectorAll("select[data-k]").forEach(s => { v[s.dataset.k] = s.value; }); return v; };
-      const revisar = () => {
-        const v = valor();
-        form.querySelector(".me-avisos").innerHTML = avisos(e, v).map(a => `<div class="${a.t === "w" ? "hz-warn" : "hz-info"}">${a.t === "w" ? "⚠️" : "ℹ️"} ${esc(a.m)}</div>`).join("");
-      };
-      form.querySelectorAll("select").forEach(s => s.addEventListener("change", () => {
-        // Al cambiar el inicio, el fin se mueve para mantener la duración
-        if (s.dataset.k === "start") {
-          const dur = hzT2M(e.end) - hzT2M(e.start), fin = form.querySelector('[data-k="end"]');
-          const nuevo = hzM2T(Math.min(hzT2M(s.value) + (dur > 0 ? dur : 90), HZ_MAX));
-          if (!Array.from(fin.options).some(o => o.value === nuevo)) fin.insertAdjacentHTML("beforeend", `<option value="${nuevo}">${nuevo}</option>`);
-          fin.value = nuevo;
-        }
-        revisar();
-      }));
-      revisar();
-      form.querySelector('[data-acc="cancelar"]').addEventListener("click", () => { abierto = null; pintar(); });
-      const rest = form.querySelector('[data-acc="restaurar"]');
-      if (rest) rest.addEventListener("click", () => guardar(e, null));
-      form.querySelector('[data-acc="guardar"]').addEventListener("click", () => {
-        const v = valor();
-        if (!v.courtId || !v.start || !v.end) { nvaAviso("Elige el pabellón y pista, y las horas de inicio y fin."); return; }
-        if (!(hzT2M(v.end) > hzT2M(v.start))) { nvaAviso("La hora de fin tiene que ser posterior a la de inicio."); return; }
-        // Si vuelve a quedar como el horario habitual, el cambio se quita
-        const igual = v.fecha === e.de && v.courtId === e.o.courtId && v.start === e.o.start && v.end === e.o.end;
-        guardar(e, igual ? null : v);
+  // ---------- Acciones ----------
+  async function accion(a) {
+    const e = sel && sel.e;
+    if (a === "cambiar") { vista = "cambiar"; form = null; panel(); return; }
+    if (a === "volver") { vista = ""; form = null; fantasma = null; dibujar(); panel(); return; }
+    if (a === "filtro") { filtro = filtro === e.team ? "" : e.team; pintar(); return; }
+    if (a === "habitual") { guardarCambio(e, null); return; }
+    if (a === "guardar") {
+      const v = form;
+      if (!v.courtId || !v.start || !v.end) { nvaAviso("Elige el pabellón y pista, y las horas de inicio y fin."); return; }
+      if (!(hzT2M(v.end) > hzT2M(v.start))) { nvaAviso("La hora de fin tiene que ser posterior a la de inicio."); return; }
+      const igual = v.fecha === e.de && v.courtId === e.o.courtId && v.start === e.o.start && v.end === e.o.end;
+      guardarCambio(e, igual ? null : { fecha: v.fecha, courtId: v.courtId, start: v.start, end: v.end });
+      return;
+    }
+    if (a === "anular") {
+      const m = await window.nvaElegirMotivo("anula este entrenamiento");
+      if (!m) return;
+      sinConexion();
+      window.nvaAnularEntrenos([{ team: e.team, date: e.fecha }], m, true, "🚫 Entrenamiento anulado (" + m + "): " + e.team + " · " + fmt(e.fecha));
+      pintar(); return;
+    }
+    if (a === "reactivar") {
+      sinConexion();
+      window.nvaAnularEntrenos([{ team: e.team, date: e.fecha }], "", false, "↩ Entrenamiento reactivado: " + e.team + " · " + fmt(e.fecha));
+      pintar(); return;
+    }
+    if (a === "anularCampo" || a === "reactivarCampo") {
+      const lista = delDia(sel.fecha).filter(t => sel.courts.indexOf(t.courtId) >= 0);
+      const anular = a === "anularCampo";
+      const afect = lista.filter(t => anulado(t.team, t.fecha) !== anular);
+      const unicos = afect.filter((t, i) => afect.findIndex(x => x.team === t.team) === i);
+      if (!unicos.length) return;
+      let m = "";
+      if (anular) { m = await window.nvaElegirMotivo("anulan los entrenamientos de " + sel.nombre + " el " + fmt(sel.fecha)); if (!m) return; }
+      sinConexion();
+      const nombres = unicos.map(t => t.team).join(", ");
+      window.nvaAnularEntrenos(unicos.map(t => ({ team: t.team, date: t.fecha })), m, anular,
+        anular ? "🚫 Entrenamientos anulados (" + m + "): " + sel.nombre + " · " + fmt(sel.fecha) + " (" + nombres + ")"
+               : "↩ Entrenamientos reactivados: " + sel.nombre + " · " + fmt(sel.fecha) + " (" + nombres + ")");
+      pintar(); return;
+    }
+    if (a === "mover") { vista = "mover"; form = null; panel(); return; }
+    if (a === "guardarMover") {
+      const lista = delDia(sel.fecha).filter(t => sel.courts.indexOf(t.courtId) >= 0);
+      if (!lista.length || !form.dst) return;
+      const nombreD = form.dst.startsWith("v:") ? hz.venues.find(v => "v:" + v.id === form.dst).name : lugar(form.dst.slice(2));
+      const cambios = lista.map(t => {
+        const v = { fecha: sel.fecha, courtId: pistaDestino(t.courtId), start: t.start, end: t.end };
+        const igual = v.fecha === t.de && v.courtId === t.o.courtId && v.start === t.o.start && v.end === t.o.end;
+        return { team: t.team, date: t.de, id: t.id, valor: igual ? null : v };
       });
-    });
-    const ab = box.querySelector(".me-form");
-    if (ab) ab.scrollIntoView({ block: "nearest" });
+      sinConexion();
+      window.nvaGuardarCambiosEntrenos(cambios, "🏟️ Campo cambiado el " + fmt(sel.fecha) + ": " + sel.nombre + " → " + nombreD + " (" + lista.length + " entrenamiento" + (lista.length > 1 ? "s" : "") + ": " + lista.map(t => t.team).join(", ") + ")");
+      limpiar(); pintar(); return;
+    }
+    if (a === "anularDia") {
+      const m = await window.nvaElegirMotivo("anula todo el " + fmt(sel.fecha));
+      if (!m) return;
+      sinConexion();
+      window.nvaAnularDia(sel.fecha, m, true);
+      pintar(); return;
+    }
+    if (a === "reactivarDia") { sinConexion(); window.nvaAnularDia(sel.fecha, "", false); pintar(); }
   }
-
-  function guardar(e, v) {
-    if (!navigator.onLine) nvaAviso("Sin conexión: el cambio se ve en este dispositivo, pero no se guardará para los demás hasta que vuelvas a guardarlo con conexión.");
+  function guardarCambio(e, v) {
+    sinConexion();
     const desc = (f, s, en, c) => fmt(f) + " " + s + "–" + en + " · " + lugar(c);
-    const antes = desc(e.fecha, e.start, e.end, e.courtId);
     const texto = v
-      ? "✏️ Entrenamiento modificado: " + e.team + " · " + antes + " → " + desc(v.fecha, v.start, v.end, v.courtId)
+      ? "✏️ Entrenamiento modificado: " + e.team + " · " + desc(e.fecha, e.start, e.end, e.courtId) + " → " + desc(v.fecha, v.start, v.end, v.courtId)
       : "↩ Entrenamiento vuelve a su horario habitual: " + e.team + " · " + desc(e.de, e.o.start, e.o.end, e.o.courtId);
     window.nvaGuardarCambioEntreno(e.team, e.de, e.id, v, texto);
-    abierto = null;
+    vista = ""; form = null; fantasma = null;
     pintar();
   }
 
-  // «Cambiar todo un campo»: todos los entrenamientos de un pabellón o pista
-  // un día de la semana pasan a otro (mismas horas). Un solo cambio en el
-  // Historial, que se deshace entero.
-  window.meCampoDia = async function () {
-    const dias = diasSemana();
-    // Entrenamientos de cada día (con los cambios ya hechos), de todos los equipos
-    const delDia = f => {
-      const out = [];
-      equipos().forEach(team => window.nvaEntrenosDelDia(team, f, hz.trainings[team]).forEach(t => out.push({ team, id: String(t.id), de: t.de || f, courtId: t.courtId, start: t.start, end: t.end })));
-      return out;
-    };
-    const opcDias = dias.map(d => ({ d, n: delDia(d.f).length })).filter(x => x.n);
-    if (!opcDias.length) { nvaAviso("No hay entrenamientos esta semana."); return; }
-    const f = await nvaElegir("¿Qué día?", opcDias.map(x => ({ valor: x.d.f, texto: x.d.corto + " · " + x.n + " entrenamiento" + (x.n > 1 ? "s" : ""), ico: "📅" })), { titulo: "🏟️ Cambiar todo un campo" });
-    if (!f) return;
-    const lista = delDia(f);
-    // Origen: cada pista con entrenamientos y, si el pabellón tiene varias, el pabellón entero
-    const origen = [];
-    hz.venues.forEach(v => {
-      const usadas = v.courts.filter(c => lista.some(t => t.courtId === c.id));
-      if (!usadas.length) return;
-      const n = ids => lista.filter(t => ids.indexOf(t.courtId) >= 0).length;
-      if (v.courts.length > 1 && usadas.length > 1) origen.push({ valor: "v:" + v.id, texto: v.name + " (todas las pistas) · " + n(v.courts.map(c => c.id)), ico: "🏟️" });
-      usadas.forEach(c => origen.push({ valor: "c:" + c.id, texto: lugar(c.id) + " · " + n([c.id]), ico: "📍" }));
-    });
-    const o = await nvaElegir("¿Qué campo deja de estar disponible el " + fmt(f) + "?", origen, { titulo: "🏟️ Cambiar todo un campo" });
-    if (!o) return;
-    const venueO = o.startsWith("v:") ? hz.venues.find(v => "v:" + v.id === o) : null;
-    const pistasO = venueO ? venueO.courts.map(c => c.id) : [o.slice(2)];
-    // Destino: otra pista o, si el origen es un pabellón entero, otro pabellón (pista 1 → pista 1…)
-    const destino = [];
-    hz.venues.forEach(v => {
-      if (venueO && v.id !== venueO.id && v.courts.length > 1) destino.push({ valor: "v:" + v.id, texto: v.name + " (misma pista)", ico: "🏟️" });
-      v.courts.forEach(c => { if (pistasO.indexOf(c.id) < 0) destino.push({ valor: "c:" + c.id, texto: lugar(c.id), ico: "📍" }); });
-    });
-    if (!destino.length) { nvaAviso("No hay otro pabellón o pista. Añádelos en «Horarios de entrenamiento»."); return; }
-    const nombreO = venueO ? venueO.name : lugar(pistasO[0]);
-    const dst = await nvaElegir("¿A dónde pasan los entrenamientos de " + nombreO + " el " + fmt(f) + "?", destino, { titulo: "🏟️ Cambiar todo un campo" });
-    if (!dst) return;
-    const venueD = dst.startsWith("v:") ? hz.venues.find(v => "v:" + v.id === dst) : null;
-    const pistaDe = courtId => {
-      if (!venueD) return dst.slice(2);
-      const i = venueO.courts.findIndex(c => c.id === courtId);
-      return (venueD.courts[i] || venueD.courts[0]).id;
-    };
-    const afect = lista.filter(t => pistasO.indexOf(t.courtId) >= 0);
-    const nombreD = venueD ? venueD.name : lugar(dst.slice(2));
-    const detalle = afect.map(t => "· " + t.team + " " + t.start + "–" + t.end + " → " + lugar(pistaDe(t.courtId))).join("\n");
-    if (!await nvaConfirmar("Los " + afect.length + " entrenamientos de " + nombreO + " del " + fmt(f) + " pasan a " + nombreD + ", a la misma hora:\n\n" + detalle)) return;
-    const cambios = afect.map(t => {
-      const o = original(t.team, t.id), v = { fecha: f, courtId: pistaDe(t.courtId), start: t.start, end: t.end };
-      const igual = o && v.fecha === t.de && v.courtId === o.courtId && v.start === o.start && v.end === o.end;
-      return { team: t.team, date: t.de, id: t.id, valor: igual ? null : v };
-    });
-    if (!navigator.onLine) nvaAviso("Sin conexión: el cambio se ve en este dispositivo, pero no se guardará para los demás hasta que vuelvas a guardarlo con conexión.");
-    window.nvaGuardarCambiosEntrenos(cambios, "🏟️ Campo cambiado el " + fmt(f) + ": " + nombreO + " → " + nombreD + " (" + afect.length + " entrenamiento" + (afect.length > 1 ? "s" : "") + ": " + afect.map(t => t.team).join(", ") + ")");
-    abierto = null;
-    pintar();
-  };
+  // ---------- Publicar (página pública) ----------
+  function pintarPublicar() {
+    const n = window.nvaPendientesPublicar ? window.nvaPendientesPublicar() : 0;
+    const b = $("edPublicar");
+    if (b && !b.disabled) { b.innerHTML = "🔄 Publicar" + (n ? ` <span class="ed-num">${n}</span>` : ""); b.classList.toggle("ed-pendiente", n > 0); }
+    const g = $("meBadge");
+    if (g) { g.textContent = n; g.hidden = !n; }
+  }
+  document.addEventListener("nva-publicar", pintarPublicar);
+  window.addEventListener("load", () => setTimeout(pintarPublicar, 1000));
 
-  window.openModEntrenos = function () {
+  // ---------- Abrir / cerrar ----------
+  window.openModEntrenos = async function () {
     if (typeof hz === "undefined" || !window.nvaEntrenosDelDia) { nvaAviso("Los horarios todavía se están cargando. Inténtalo en unos segundos."); return; }
-    semana = 0; abierto = null;
-    document.getElementById("modalModEntrenos").classList.add("active");
+    if (!equipos().length) { nvaAviso("No hay horarios de entrenamiento. Créalos en «Horarios de entrenamiento»."); return; }
+    semana = 0; zoom = 1; limpiar();
+    if (!$("edFull")) crear();
+    abierto = true;
+    document.body.classList.add("ed-abierta");
     pintar();
+    zoomInicial();
+    // En el móvil: pantalla completa y en horizontal (si el móvil lo permite)
+    if (window.matchMedia && matchMedia("(pointer: coarse)").matches) {
+      try {
+        const de = document.documentElement;
+        if (de.requestFullscreen && !document.fullscreenElement) { await de.requestFullscreen({ navigationUI: "hide" }); pantalla = true; }
+        if (screen.orientation && screen.orientation.lock) await screen.orientation.lock("landscape");
+      } catch (e) { /* sin giro: se usa en vertical */ }
+      setTimeout(() => { if (abierto) { dibujar(); zoomInicial(); } }, 300);
+    }
   };
-  window.closeModEntrenos = function () { abierto = null; document.getElementById("modalModEntrenos").classList.remove("active"); };
-  window.meSemana = function (paso) { semana = Math.max(MIN_SEM, Math.min(MAX_SEM, semana + paso)); abierto = null; pintar(); };
-  window.meFiltro = function (v) { filtro = v; abierto = null; pintar(); };
+  window.closeModEntrenos = function () {
+    if (!abierto) return;
+    abierto = false; limpiar();
+    const ov = $("edFull");
+    if (ov) ov.remove();
+    document.body.classList.remove("ed-abierta");
+    try { if (screen.orientation && screen.orientation.unlock) screen.orientation.unlock(); } catch (e) {}
+    if (pantalla && document.fullscreenElement && document.exitFullscreen) document.exitFullscreen().catch(() => {});
+    pantalla = false;
+  };
+  document.addEventListener("fullscreenchange", () => { if (!document.fullscreenElement && pantalla && abierto) { pantalla = false; window.closeModEntrenos(); } });
+  document.addEventListener("keydown", e => { if (e.key === "Escape" && abierto && !document.querySelector(".nva-dlg, .nva-sel, .modal-backdrop.active")) window.closeModEntrenos(); });
+  let tRes = null;
+  window.addEventListener("resize", () => { if (!abierto) return; clearTimeout(tRes); tRes = setTimeout(dibujar, 120); });
 
-  // Si llegan cambios de otro dispositivo mientras está abierta, se repinta (sin cerrar el formulario)
+  // Si llegan cambios (de este u otro dispositivo) se repinta, sin cerrar el formulario
   document.addEventListener("nva-anulaciones", () => {
-    const m = document.getElementById("modalModEntrenos");
-    if (m && m.classList.contains("active") && !abierto) pintar();
+    if (!abierto) return;
+    if (vista) { dibujar(); return; }
+    refrescarSel(); dibujar(); panel();
   });
 })();

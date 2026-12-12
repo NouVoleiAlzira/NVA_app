@@ -1075,3 +1075,6 @@ body.ed-abierta { overflow: hidden; }
   .ed-panel { width: auto; max-height: 46%; flex: none; }
   .ed-area { flex: 1; }
 }
+.rp-grupo-tit { color: var(--txt-1); border-bottom-color: var(--borde-fuerte); }
+.av-cfg-tit { color: var(--txt-1); }
+.av-tipo { border-color: var(--borde-fuerte); color: var(--txt-1); background: var(--sf-fila); }

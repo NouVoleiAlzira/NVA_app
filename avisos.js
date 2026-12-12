@@ -140,97 +140,136 @@
     if (!ok) { chk.checked = !valor; alert("❌ No se pudo guardar el aviso automático. Inténtalo de nuevo."); }
   };
 
-  // ---------- Ventana de Dirección ----------
+  // ---------- Ventana de Dirección: solo «Aviso automático» ----------
+  window.openAvisos = function () {
+    document.getElementById("modalAvisos").classList.add("active");
+    cargarAutomatico();
+  };
+  window.closeAvisos = function () { document.getElementById("modalAvisos").classList.remove("active"); };
+
+  // ---------- Control de registros › Registros pendientes ----------
+  // openRegistrosPendientes (app.js) pide aquí la parte de «sin registrar»:
+  // días a revisar, entrenamientos y partidos sin registrar agrupados por
+  // entrenador y el envío del aviso a los marcados. Se revisa al abrir y cada
+  // vez que se cambian los días.
   let semana = 0;              // 0 = esta semana, -1 = la anterior
   let resultado = null;        // { coachId: { nombre, items: [] } }
+  let raiz = null, vuelta = 0, tRevisar = null;
   function lunes(off) { const d = new Date(); d.setHours(12, 0, 0, 0); d.setDate(d.getDate() - ((d.getDay() + 6) % 7) + 7 * off); return d; }
+  const $ = sel => raiz.querySelector(sel);
+
+  window.nvaPendientesSinRegistrar = function (cont) {
+    raiz = cont; semana = 0;
+    cont.innerHTML = `<div class="av-semanas">
+        <button class="hist-chip av-sem" data-s="-1">◀ Semana anterior</button>
+        <button class="hist-chip av-sem on" data-s="0">Esta semana</button>
+      </div>
+      <div class="av-dias"></div>
+      <div class="hist-estado av-estado"></div>
+      <div class="rp-grupo"><div class="rp-grupo-tit">🏃 Entrenamientos sin registrar</div><div class="av-res" data-tipo="train"></div></div>
+      <div class="rp-grupo"><div class="rp-grupo-tit">🏐 Partidos sin registrar</div><div class="av-res" data-tipo="match"></div></div>
+      <button class="btn-pdf-mode2 av-enviar" style="margin-top:8px;" hidden>📨 Enviar aviso a los marcados</button>
+      <div class="av-hecho"></div>`;
+    cont.querySelectorAll(".av-sem").forEach(b => b.onclick = () => { semana = Number(b.dataset.s); pintarDias(); revisar(); });
+    $(".av-dias").addEventListener("change", () => { clearTimeout(tRevisar); tRevisar = setTimeout(revisar, 600); });
+    $(".av-enviar").onclick = enviar;
+    pintarDias();
+    revisar();
+  };
 
   function pintarDias() {
     const l = lunes(semana), hoy = ymd(new Date());
-    document.querySelectorAll(".av-sem").forEach(b => b.classList.toggle("on", Number(b.dataset.s) === semana));
-    document.getElementById("avDias").innerHTML = DIAS.map((n, i) => {
+    raiz.querySelectorAll(".av-sem").forEach(b => b.classList.toggle("on", Number(b.dataset.s) === semana));
+    $(".av-dias").innerHTML = DIAS.map((n, i) => {
       const d = new Date(l); d.setDate(l.getDate() + i);
       const f = ymd(d), fut = f > hoy;
       return `<label class="av-dia${fut ? " av-fut" : ""}"><input type="checkbox" value="${f}"${fut ? " disabled" : " checked"}><span>${n}<small>${d.getDate()}/${d.getMonth() + 1}</small></span></label>`;
     }).join("");
-    document.getElementById("avRes").innerHTML = "";
-    document.getElementById("avEnviar").hidden = true;
-    resultado = null;
   }
 
-  window.openAvisos = function () {
-    semana = 0;
-    document.getElementById("modalAvisos").classList.add("active");
-    document.getElementById("avEstado").textContent = "";
-    pintarDias();
-    cargarAutomatico();
-  };
-  window.closeAvisos = function () { document.getElementById("modalAvisos").classList.remove("active"); };
-  window.avSemana = function (s) { semana = s; pintarDias(); document.getElementById("avEstado").textContent = ""; };
-
-  window.avRevisar = async function () {
-    const est = document.getElementById("avEstado");
-    const fechas = [...document.querySelectorAll("#avDias input:checked")].map(i => i.value);
+  async function revisar() {
+    const mia = ++vuelta, r0 = raiz;
+    const vigente = () => mia === vuelta && r0 === raiz && r0.isConnected;
+    const est = $(".av-estado");
+    raiz.querySelectorAll(".av-res").forEach(d => { d.innerHTML = ""; });
+    $(".av-enviar").hidden = true;
+    $(".av-hecho").innerHTML = "";
+    resultado = null;
+    const fechas = [...raiz.querySelectorAll(".av-dias input:checked")].map(i => i.value);
     if (!fechas.length) { est.textContent = "Elige al menos un día."; return; }
     const g = gh();
     if (!navigator.onLine || !g || !g.user || !g.token) { est.textContent = "Hace falta conexión con GitHub."; return; }
     est.textContent = "Revisando registros…";
-    document.getElementById("avRes").innerHTML = "";
     try {
       const porEquipo = await sinRegistrar(g, coaches().flatMap(equiposDe), fechas);
-      resultado = {};
+      if (!vigente()) return;
+      const res = {};
       coaches().forEach(c => {
         const items = [];
         equiposDe(c).forEach(e => items.push(...(porEquipo[e.teamKey] || [])));
-        resultado[c.id] = { nombre: c.name, items: ordenar(items) };
+        res[c.id] = { nombre: c.name, items: ordenar(items) };
       });
       await cargarConUsuario();
+      if (!vigente()) return;
+      resultado = res;
       pintarResultado();
       est.textContent = "";
-    } catch (e) { est.textContent = "No se pudo revisar: " + e.message; }
-  };
+    } catch (e) { if (vigente()) est.textContent = "No se pudo revisar: " + e.message; }
+  }
 
   function lineaItem(it) {
     return (it.tipo === "match" ? "🏐 Partido" : "🏃 Entrenamiento") + " · " + it.equipo + " · " + fmt(it.date) + (it.hora ? " " + it.hora : "") + (it.rival ? " vs " + it.rival : "");
   }
+  function lineaCorta(it) {
+    return it.equipo + " · " + fmt(it.date) + (it.hora ? " " + it.hora : "") + (it.rival ? " vs " + it.rival : "");
+  }
 
   function pintarResultado() {
     const ids = Object.keys(resultado);
-    const con = ids.filter(id => resultado[id].items.length);
-    let html = con.length ? "" : '<p class="hist-vacio">✅ Todos los entrenadores tienen registrado todo lo de esos días.</p>';
-    con.forEach(id => {
-      const r = resultado[id];
-      html += `<div class="av-coach"><label class="av-coach-head"><input type="checkbox" data-id="${esc(id)}" checked> <b>${esc(r.nombre)}</b> · ${r.items.length} sin registrar${!conUsuario || conUsuario.has(String(id)) ? "" : ' <span class="av-sin">(sin usuario en la app)</span>'}</label><ul>${r.items.map(it => `<li>${esc(lineaItem(it))}</li>`).join("")}</ul></div>`;
+    let hay = false;
+    ["train", "match"].forEach(tipo => {
+      const con = ids.filter(id => resultado[id].items.some(it => it.tipo === tipo));
+      let html = con.length ? "" : `<p class="hist-vacio">✅ ${tipo === "match" ? "Todos los partidos" : "Todos los entrenamientos"} de esos días están registrados.</p>`;
+      con.forEach(id => {
+        const r = resultado[id], its = r.items.filter(it => it.tipo === tipo);
+        html += `<div class="av-coach"><label class="av-coach-head"><input type="checkbox" data-id="${esc(id)}" checked> <b>${esc(r.nombre)}</b> · ${its.length} sin registrar${!conUsuario || conUsuario.has(String(id)) ? "" : ' <span class="av-sin">(sin usuario en la app)</span>'}</label><ul>${its.map(it => `<li>${esc(lineaCorta(it))}</li>`).join("")}</ul></div>`;
+      });
+      raiz.querySelector(`.av-res[data-tipo="${tipo}"]`).innerHTML = html;
+      if (con.length) hay = true;
     });
-    const ok = ids.filter(id => !resultado[id].items.length).map(id => resultado[id].nombre);
-    if (con.length && ok.length) html += `<p class="av-ok">✅ Al día: ${esc(ok.join(", "))}</p>`;
-    document.getElementById("avRes").innerHTML = html;
-    document.getElementById("avEnviar").hidden = !con.length;
+    $(".av-enviar").hidden = !hay;
   }
 
-  window.avEnviar = async function () {
-    const est = document.getElementById("avEstado");
+  async function enviar() {
+    const est = $(".av-estado"), btn = $(".av-enviar"), r0 = raiz;
     const g = gh();
-    const sel = [...document.querySelectorAll("#avRes input[data-id]:checked")].map(i => i.dataset.id);
-    if (!sel.length) { est.textContent = "No hay ningún entrenador marcado."; return; }
+    // Por entrenador, lo marcado en cada grupo (entrenamientos y/o partidos)
+    const sel = {};
+    raiz.querySelectorAll(".av-res input[data-id]:checked").forEach(i => {
+      const tipo = i.closest(".av-res").dataset.tipo;
+      (sel[i.dataset.id] = sel[i.dataset.id] || []).push(...resultado[i.dataset.id].items.filter(it => it.tipo === tipo));
+    });
+    const idsSel = Object.keys(sel);
+    if (!idsSel.length) { est.textContent = "No hay ningún entrenador marcado."; return; }
     est.textContent = "Enviando avisos…";
-    document.getElementById("avEnviar").disabled = true;
+    btn.disabled = true;
     try {
       const creado = new Date().toISOString();
-      if (await guardarAvisos(g, d => sel.forEach(id => { d.avisos[id] = { creado, nombre: resultado[id].nombre, items: resultado[id].items }; }))) {
-        const nombresSel = sel.map(id => resultado[id].nombre).join(", ");
+      if (await guardarAvisos(g, d => idsSel.forEach(id => { d.avisos[id] = { creado, nombre: resultado[id].nombre, items: ordenar(sel[id]) }; }))) {
+        const nombresSel = idsSel.map(id => resultado[id].nombre).join(", ");
         est.textContent = "";
-        document.getElementById("avEnviar").hidden = true;
-        document.getElementById("avRes").innerHTML = `<div style="margin-top:10px;padding:14px;border-radius:10px;background:#dcfce7;color:#14532d;border:1px solid #86efac;text-align:center;font-size:1em;">✅ <b>Aviso enviado</b><br>Para: ${esc(nombresSel)}.<br>Les saldrá al abrir la app con su usuario.</div>`;
-        document.getElementById("avRes").scrollIntoView({ block: "nearest" });
+        btn.hidden = true;
+        const hecho = r0.querySelector(".av-hecho");
+        hecho.innerHTML = `<div style="margin-top:10px;padding:14px;border-radius:10px;background:#dcfce7;color:#14532d;border:1px solid #86efac;text-align:center;font-size:1em;">✅ <b>Aviso enviado</b><br>Para: ${esc(nombresSel)}.<br>Les saldrá al abrir la app con su usuario.</div>`;
+        hecho.scrollIntoView({ block: "nearest" });
         alert("✅ Aviso enviado a: " + nombresSel);
         return;
       }
       est.textContent = "";
       alert("❌ No se pudo enviar el aviso. Inténtalo de nuevo.");
     } catch (e) { est.textContent = ""; alert("❌ No se pudo enviar el aviso: " + e.message); }
-    finally { document.getElementById("avEnviar").disabled = false; }
-  };
+    finally { btn.disabled = false; }
+  }
 
   // ---------- Al abrir la app: aviso al entrenador del usuario que ha entrado ----------
   // window.nvaAvisoAlAbrir se resuelve cuando ya se ha comprobado (y, si

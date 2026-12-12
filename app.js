@@ -3537,8 +3537,9 @@
 
   // ---------------------------------------------------------------------
   //  CONTROL DE REGISTROS › REGISTROS PENDIENTES
-  //  Lista todas las propuestas sin resolver (de cualquier equipo) con
-  //  Aceptar / Rechazar en cada una.
+  //  Tres grupos: entrenamientos y partidos sin registrar (avisos.js, con
+  //  el envío del aviso) y las propuestas por cambio de entrenador sin
+  //  resolver (de cualquier equipo) con Aceptar / Rechazar en cada una.
   // ---------------------------------------------------------------------
   window.openRegistrosPendientes = async function () {
     const yo = perfilConectado() || {};
@@ -3547,12 +3548,18 @@
     o.id = "modalRegPendientes";
     o.innerHTML = `<div class="modal-box hist-box">
       <div class="modal-header"><div class="modal-title">📥 Registros pendientes</div><button class="hist-cerrar" aria-label="Cerrar">✕</button></div>
-      <div class="hist-list rp-list"><div class="hist-estado">Buscando…</div></div></div>`;
+      <div class="hist-list">
+        <div class="rp-avisos"></div>
+        <div class="rp-grupo"><div class="rp-grupo-tit">🔁 Pendientes por cambio de entrenador</div>
+          <div class="rp-list"><div class="hist-estado">Buscando…</div></div></div>
+      </div></div>`;
     const cerrar = () => o.remove();
     o.addEventListener("click", e => { if (e.target === o) cerrar(); });
     o.querySelector(".hist-cerrar").onclick = cerrar;
     document.body.appendChild(o);
     const lista = o.querySelector(".rp-list");
+    // Entrenamientos y partidos sin registrar (avisos.js)
+    if (window.nvaPendientesSinRegistrar) window.nvaPendientesSinRegistrar(o.querySelector(".rp-avisos"));
     if (!ghSettings.user || !ghSettings.repo || !ghSettings.token || !navigator.onLine) { lista.innerHTML = `<div class="hist-estado">Sin conexión.</div>`; return; }
     const auth = { "Authorization": `token ${ghSettings.token}` };
     const files = (await listGitHubFolder(PROPUESTAS_FOLDER)) || [];
@@ -3564,7 +3571,7 @@
     }
     items.sort((a, b) => (a.p.registro.fecha || "").localeCompare(b.p.registro.fecha || ""));
     const pintar = () => {
-      if (!items.length) { lista.innerHTML = `<div class="hist-estado">No hay registros pendientes de aceptar.</div>`; return; }
+      if (!items.length) { lista.innerHTML = `<div class="hist-estado">No hay registros de otro entrenador pendientes de aceptar.</div>`; return; }
       lista.innerHTML = items.map((it, i) => {
         const para = entrenadoresDelEquipo(it.p.registro.equipo).map(c => c.name);
         const cuando = it.p.enviada && !isNaN(new Date(it.p.enviada)) ? new Date(it.p.enviada).toLocaleString("es-ES", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) : "";

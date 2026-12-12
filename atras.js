@@ -22,7 +22,7 @@
   // Ventanas que cuentan como capa (si se ven)
   const VENTANAS = [
     ".nva-sel", ".nva-dlg", ".cp-modal", ".modal-backdrop.active",
-    ".cp-tl-full",
+    ".cp-tl-full", ".ed-full",
     'body > div[style*="position:fixed"]', 'body > div[style*="position: fixed"]'
   ].join(",");
   // Se están cerrando (animación de salida): ya no cuentan
@@ -45,7 +45,7 @@
     return Array.from(document.querySelectorAll(VENTANAS)).filter(el => {
       if (el.matches(SALIENDO) || el.matches(NO_CAPA) || !visible(el)) return false;
       // Las capas genéricas (style en línea) solo si tapan la pantalla
-      if (!el.matches(".nva-sel, .nva-dlg, .cp-modal, .modal-backdrop, .cp-tl-full")) {
+      if (!el.matches(".nva-sel, .nva-dlg, .cp-modal, .modal-backdrop, .cp-tl-full, .ed-full")) {
         const r = el.getBoundingClientRect();
         if (r.width < vw * 0.9 || r.height < vh * 0.9) return false;
       }

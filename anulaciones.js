@@ -167,8 +167,9 @@
     anotar((anular ? "🚫 Día anulado (todos los entrenamientos)" + conMotivo(motivo) + ": " : "↩ Día reactivado: ") + fmt(date), { tipo: "dia", date, anular: !anular, motivo });
   };
   function aplicar(op) {
-    const q = quien(op.anular ? op.motivo : "");
+    apuntarPendiente();
     const fn = d => (op.tipo === "lote" ? op.ops : [op]).forEach(op => {
+      const q = quien(op.anular ? op.motivo : "");
       if (op.tipo === "entreno") { const k = op.team + "|" + op.date; if (op.anular) d.entrenos[k] = q; else delete d.entrenos[k]; }
       else if (op.tipo === "dia") { if (op.anular) d.dias[op.date] = q; else delete d.dias[op.date]; }
       else if (op.tipo === "equipo") { if (op.anular) d.equipos[op.team] = q; else delete d.equipos[op.team]; }
@@ -177,6 +178,52 @@
     });
     return cambiar(fn, "Anulaciones de registros");
   }
+
+  // Anular (o reactivar) varios entrenamientos de golpe con un motivo:
+  // lista = [{ team, date }]. Una sola escritura y una línea en el Historial.
+  window.nvaAnularEntrenos = function (lista, motivo, anular, texto) {
+    const ops = lista.map(x => ({ tipo: "entreno", team: x.team, date: x.date, anular, motivo: anular ? motivo : "" }));
+    const prev = lista.map(x => { const p = datos.entrenos[x.team + "|" + x.date]; return { tipo: "entreno", team: x.team, date: x.date, anular: !!p, motivo: (p && p.motivo) || "" }; });
+    if (ops.length === 1) aplicar(ops[0]); else aplicar({ tipo: "lote", ops });
+    anotar(texto, ops.length === 1 ? prev[0] : { tipo: "lote", ops: prev });
+  };
+  // Anular (o reactivar) un día entero con un motivo
+  window.nvaAnularDia = function (date, motivo, anular) {
+    const p = datos.dias[date];
+    if (!!p === anular) return;
+    const m = anular ? motivo : ((p && p.motivo) || "");
+    aplicar({ tipo: "dia", date, anular, motivo: m });
+    anotar((anular ? "🚫 Día anulado (todos los entrenamientos)" + conMotivo(m) + ": " : "↩ Día reactivado: ") + fmt(date), { tipo: "dia", date, anular: !anular, motivo: m });
+  };
+  window.nvaElegirMotivo = elegirMotivo;
+
+  // ---------- Cambios pendientes de publicar en la página pública ----------
+  // Cada cambio guardado desde este dispositivo se apunta; cuentan los que son
+  // posteriores a la última publicación (botón «Publicar» o la automática de
+  // las 08:15, 14:15 y 21:15).
+  const LS_PUB = "NVA_PUBLICAR";
+  function ultimaAutomatica() {
+    const ahora = new Date();
+    for (let dd = 0; dd < 2; dd++) {
+      for (const [h, m] of [[21, 20], [14, 20], [8, 20]]) {
+        const t = new Date(ahora); t.setDate(t.getDate() - dd); t.setHours(h, m, 0, 0);
+        if (t <= ahora) return t.getTime();
+      }
+    }
+    return 0;
+  }
+  function avisarPendientes() { try { document.dispatchEvent(new Event("nva-publicar")); } catch (e) {} }
+  function apuntarPendiente() {
+    const p = lsGet(LS_PUB, { c: [], p: 0 });
+    p.c = (p.c || []).concat(Date.now()).slice(-200);
+    lsSet(LS_PUB, p); avisarPendientes();
+  }
+  window.nvaPendientesPublicar = function () {
+    const p = lsGet(LS_PUB, { c: [], p: 0 });
+    const desde = Math.max(p.p || 0, ultimaAutomatica());
+    return (p.c || []).filter(t => t > desde).length;
+  };
+  setInterval(avisarPendientes, 5 * 60 * 1000);   // por si pasa la hora de la publicación automática
 
   function pintarMotivoEntrenos() {
     const el = document.getElementById("anulMotivo");
@@ -294,7 +341,7 @@
   // partidos, anulaciones…) en vez de esperar a las 08:15, 14:15 o 21:15.
   // El token de GitHub está en el servidor (función lanzar-tarea), nunca aquí.
   let lanzandoPublica = false;
-  window.nvaActualizarPaginaPublica = async function () {
+  window.nvaActualizarPaginaPublica = async function (boton) {
     if (lanzandoPublica) return;
     const sb = window.nva && window.nva.cliente;
     if (!sb || !navigator.onLine) { nvaAviso("Sin conexión: no se puede actualizar la página pública ahora."); return; }
@@ -302,7 +349,7 @@
       nvaAviso("Hay cambios guardándose todavía. Espera unos segundos a que se suban y vuelve a pulsar.");
       return;
     }
-    const btn = document.getElementById("btnPaginaPublicaAct");
+    const btn = boton || document.getElementById("btnPaginaPublicaAct");
     lanzandoPublica = true;
     if (btn) { btn.disabled = true; btn.dataset.txt = btn.innerHTML; btn.innerHTML = "⏳ Actualizando..."; }
     let msg;
@@ -313,6 +360,7 @@
         try { motivo = (await error.context.json()).error || motivo; } catch (e) { /* sin detalle */ }
         msg = "No se ha podido actualizar la página pública: " + motivo + ".";
       } else {
+        const p = lsGet(LS_PUB, { c: [], p: 0 }); p.p = Date.now(); lsSet(LS_PUB, p); avisarPendientes();
         msg = "✅ Actualizando la página pública.\n\nEn 2 o 3 minutos tendrá los horarios de entrenamiento, partidos y anulaciones de ahora. Si la tienes abierta, recárgala.";
       }
     } catch (e) {

@@ -3373,6 +3373,9 @@
   function entrenadoresDelEquipo(equipo) {
     return (appData.coaches || []).filter(c => (c.teams || []).some(r => r === equipo || nombreEquipo(r) === nombreEquipo(equipo)));
   }
+  window.nvaEntrenadoresDelEquipo = equipo => entrenadoresDelEquipo(equipo);
+  window.nvaTextoPropuesta = p => textoPropuesta(p);
+  window.nvaEsRutaDeRegistro = r => esRutaDeRegistro(r);
   function fechaCorta(f) { const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(f || ""); return m ? `${m[3]}/${m[2]}/${m[1]}` : (f || ""); }
   function rutaPropuesta(fileName) { return `${PROPUESTAS_FOLDER}/${fileName.replace(/\//g, "__")}`; }
 

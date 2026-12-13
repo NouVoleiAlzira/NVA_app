@@ -1,0 +1,16 @@
+{
+ "botones": [
+  {
+   "titulo": "Señales arbitrales 1/2",
+   "icono": "",
+   "tipo": "imagen",
+   "archivo": "info/imxm6lh1js5ta-mxmcck11.jpg"
+  },
+  {
+   "titulo": "Señales arbitrales 2/2",
+   "icono": "",
+   "tipo": "imagen",
+   "archivo": "info/imxmcd4cbkbod-mxmcd4cb.jpg"
+  }
+ ]
+}

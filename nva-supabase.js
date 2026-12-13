@@ -59,6 +59,7 @@
     "direccion.horarios": ["[data-nva-menu=\"direccion.horarios\"]"],
     "direccion.registros": ["[data-nva-menu=\"direccion.registros\"]"],
     "direccion.drive": ["[data-nva-menu=\"direccion.drive\"]"],
+    "direccion.info": ["[data-nva-menu=\"direccion.info\"]"],
     "instagram.reels": ["#igSubHead_reels", "#igSub_reels", "#igSubHead_carrusel", "#igSub_carrusel"],   // el carrusel usa los mismos datos
     "instagram.stories": ["#igSubHead_stories", "#igSub_stories"],
     "instagram.eventos": ["#igSubHead_eventos", "#igSub_eventos"],

@@ -5026,7 +5026,7 @@
   //     Consultas...). Mismo aspecto que los de «Calendario de partidos»;
   //     empiezan abiertos y se recuerda lo que plegó cada persona. ---
   const SUBS_KEY = "NVA_SUBS";
-  const SUB_IDS = ["entrenadores", "informes", "federacion", "drive", "consultas", "horarios", "registros"];
+  const SUB_IDS = ["entrenadores", "informes", "federacion", "drive", "consultas", "horarios", "registros", "info"];
   function loadSubsState() { try { return JSON.parse(localStorage.getItem(SUBS_KEY)) || {}; } catch (e) { return {}; } }
   function applySubState(id, open) {
     const head = document.getElementById("nvSubHead_" + id), body = document.getElementById("nvSub_" + id);

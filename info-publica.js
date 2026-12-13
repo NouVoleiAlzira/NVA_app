@@ -50,7 +50,7 @@
     ((d && Array.isArray(d.botones)) ? d.botones : []).forEach(b => {
       if (!b || !b.titulo || !b.archivo) return;
       out.botones.push({ id: String(b.id || uid()), titulo: String(b.titulo).slice(0, 60), icono: String(b.icono || "").slice(0, 8),
-        tipo: b.tipo === "pdf" ? "pdf" : "imagen", archivo: String(b.archivo) });
+        tipo: b.tipo === "pdf" ? "pdf" : "imagen", archivo: String(b.archivo), mostrar: b.mostrar !== false });
     });
     return out;
   }
@@ -69,7 +69,7 @@
       if (rp.ok) publicado = huella(normalizar(JSON.parse(b64_to_utf8((await rp.json()).content || ""))));
     } catch (e) { /* sin copia publicada */ }
   }
-  const huella = (d) => JSON.stringify({ v: d.visible, b: d.botones.map(b => [b.titulo, b.icono, b.tipo, b.archivo]) });
+  const huella = (d) => JSON.stringify({ v: d.visible, b: d.botones.map(b => [b.titulo, b.icono, b.tipo, b.archivo, b.mostrar !== false]) });
   const sinPublicar = () => !!datos && huella(datos) !== publicado;
 
   async function mensajeError(r, que) {
@@ -162,7 +162,15 @@
         <input type="file" id="ipArchivo" accept="image/*,application/pdf,.pdf" style="display:none">
       </div>`;
     document.body.appendChild(m);
-    m.addEventListener("click", alPulsar);
+    m.addEventListener("click", ev => { if (trasArrastre) { ev.preventDefault(); ev.stopPropagation(); return; } alPulsar(ev); }, true);
+    const lista = m.querySelector("#ipLista");
+    lista.addEventListener("pointerdown", alBajar);
+    lista.addEventListener("pointermove", alMover);
+    lista.addEventListener("pointerup", alSoltar);
+    lista.addEventListener("pointercancel", alSoltar);
+    // Mientras se arrastra, el dedo no desplaza la ventana
+    lista.addEventListener("touchmove", ev => { if (arr) ev.preventDefault(); }, { passive: false });
+    lista.addEventListener("contextmenu", ev => { if (inicio || arr) ev.preventDefault(); });
     $("ipArchivo").addEventListener("change", alElegirArchivo);
     $("ipPublicar").addEventListener("click", ev => publicar(ev.currentTarget));
     $("ipVisible").addEventListener("change", cambiarVisible);
@@ -189,14 +197,13 @@
       lista.innerHTML = `<p class="ip-vacio">Todavía no hay botones${datos ? "" : " (la Info no se ha creado aún)"}.</p>
         ${edita ? `<button class="btn-pdf-mode2" data-a="iniciales" style="margin-bottom:10px;">✨ Crear «Señales arbitrales» y «Normas básicas»</button>` : ""}`;
     } else {
-      lista.innerHTML = datos.botones.map((b, i) => `
-        <div class="ip-fila" data-id="${esc(b.id)}">
+      lista.innerHTML = (edita && datos.botones.length > 1 ? `<p class="ip-ayuda">Mantén pulsado un botón y arrástralo para cambiar el orden.</p>` : "") + datos.botones.map((b, i) => `
+        <div class="ip-fila${b.mostrar === false ? " ip-oculta" : ""}" data-id="${esc(b.id)}">
+          <label class="ip-check" title="Mostrar en el menú Info"><input type="checkbox" data-a="mostrar" ${b.mostrar === false ? "" : "checked"} ${edita ? "" : "disabled"} aria-label="Mostrar «${esc(b.titulo)}» en el menú Info"><span aria-hidden="true"></span></label>
           <button type="button" class="ip-ver" data-a="ver" title="Ver">${b.tipo === "imagen" && miniaturas[b.archivo]
             ? `<img src="${esc(miniaturas[b.archivo])}" alt="">` : `<span>${b.tipo === "pdf" ? "📄" : "🖼️"}</span>`}</button>
-          <div class="ip-nom"><b>${esc(b.icono ? b.icono + " " : "")}${esc(b.titulo)}</b><small>${b.tipo === "pdf" ? "PDF" : "Imagen"}</small></div>
+          <div class="ip-nom"><b>${esc(b.icono ? b.icono + " " : "")}${esc(b.titulo)}</b><small>${b.tipo === "pdf" ? "PDF" : "Imagen"}${b.mostrar === false ? " · no se muestra" : ""}</small></div>
           ${edita ? `<div class="ip-acc">
-            <button type="button" data-a="subir" aria-label="Subir" ${i === 0 ? "disabled" : ""}>▲</button>
-            <button type="button" data-a="bajar" aria-label="Bajar" ${i === datos.botones.length - 1 ? "disabled" : ""}>▼</button>
             <button type="button" data-a="editar" aria-label="Modificar">✏️</button>
             <button type="button" data-a="borrar" aria-label="Eliminar">🗑️</button>
           </div>` : ""}
@@ -260,14 +267,12 @@
     if (a === "archivo") { $("ipArchivo").value = ""; $("ipArchivo").click(); return; }
     if (a === "guardar") return guardarForm();
     if (a === "iniciales") return crearIniciales();
-    if ((a === "subir" || a === "bajar") && bt) {
-      const j = i + (a === "subir" ? -1 : 1);
-      if (j < 0 || j >= datos.botones.length) return;
+    if (a === "mostrar" && bt) {
+      const si = b.checked;
       await conOcupado("Guardando…", async () => {
-        const viejo = datos.botones.slice();
-        [datos.botones[i], datos.botones[j]] = [datos.botones[j], datos.botones[i]];
-        try { await guardarJson(); } catch (e) { datos.botones = viejo; pintar(); throw e; }
-        pintar(); setEstado("✓ Guardado. Pulsa «Publicar ahora» para verlo en la página pública.");
+        bt.mostrar = si;
+        try { await guardarJson(); } catch (e) { bt.mostrar = !si; pintar(); throw e; }
+        pintar(); setEstado(`✓ «${bt.titulo}» ${si ? "se mostrará" : "no se mostrará"} en el menú Info. Pulsa «Publicar ahora» para que se vea el cambio.`);
       });
       return;
     }
@@ -291,6 +296,71 @@
       datos.visible = si;
       try { await guardarJson(); } catch (e) { datos.visible = !si; pintar(); throw e; }
       pintar(); setEstado(si ? "✓ Botón ℹ️ visible. Pulsa «Publicar ahora» para que salga." : "✓ Botón ℹ️ oculto. Pulsa «Publicar ahora» para quitarlo de la página pública.");
+    });
+  }
+
+  // ---------- Ordenar: mantener pulsado un botón y arrastrarlo ----------
+  const ESPERA = 350;   // ms pulsado antes de poder arrastrar
+  let arr = null;       // { fila, filas, alturas, ini, y0, desde, hasta, id }
+  let tPulsado = null, inicio = null, trasArrastre = false;
+
+  function alBajar(ev) {
+    const fila = ev.target.closest(".ip-fila");
+    if (!fila || !puedeEditar() || ocupado || editando || ev.button > 0) return;
+    if (ev.target.closest(".ip-check, .ip-acc")) return;
+    if (!datos || datos.botones.length < 2) return;
+    inicio = { x: ev.clientX, y: ev.clientY, fila, id: ev.pointerId };
+    clearTimeout(tPulsado);
+    tPulsado = setTimeout(() => empezar(ev.pointerId), ESPERA);
+  }
+  function empezar(pid) {
+    if (!inicio) return;
+    const filas = Array.from($("ipLista").querySelectorAll(".ip-fila"));
+    const fila = inicio.fila, desde = filas.indexOf(fila);
+    if (desde < 0) return;
+    arr = { fila, filas, rects: filas.map(f => f.getBoundingClientRect()), y0: inicio.y, desde, hasta: desde };
+    fila.classList.add("ip-arrastrando");
+    $("ipLista").classList.add("ip-ordenando");
+    try { fila.setPointerCapture(pid); } catch (e) {}
+    if (navigator.vibrate) try { navigator.vibrate(15); } catch (e) {}
+  }
+  function alMover(ev) {
+    if (!arr) {
+      if (inicio && Math.hypot(ev.clientX - inicio.x, ev.clientY - inicio.y) > 8) { clearTimeout(tPulsado); inicio = null; }   // es un desplazamiento
+      return;
+    }
+    ev.preventDefault();
+    const dy = ev.clientY - arr.y0, r = arr.rects[arr.desde];
+    arr.fila.style.transform = `translateY(${dy}px)`;
+    const centro = r.top + r.height / 2 + dy;
+    let hasta = arr.desde;
+    arr.rects.forEach((q, k) => {
+      if (k < arr.desde && centro < q.top + q.height / 2) hasta = Math.min(hasta, k);
+      if (k > arr.desde && centro > q.top + q.height / 2) hasta = Math.max(hasta, k);
+    });
+    arr.hasta = hasta;
+    const paso = r.height + 8;
+    arr.filas.forEach((f, k) => {
+      if (k === arr.desde) return;
+      const mueve = arr.desde < hasta ? (k > arr.desde && k <= hasta ? -paso : 0) : (k >= hasta && k < arr.desde ? paso : 0);
+      f.style.transform = mueve ? `translateY(${mueve}px)` : "";
+    });
+  }
+  async function alSoltar() {
+    clearTimeout(tPulsado); inicio = null;
+    if (!arr) return;
+    const { desde, hasta, filas } = arr;
+    arr = null; trasArrastre = true; setTimeout(() => { trasArrastre = false; }, 50);
+    filas.forEach(f => { f.style.transform = ""; f.classList.remove("ip-arrastrando"); });
+    $("ipLista").classList.remove("ip-ordenando");
+    if (desde === hasta) return;
+    await conOcupado("Guardando el orden…", async () => {
+      const viejo = datos.botones.slice();
+      const [m] = datos.botones.splice(desde, 1);
+      datos.botones.splice(hasta, 0, m);
+      pintar();
+      try { await guardarJson(); } catch (e) { datos.botones = viejo; pintar(); throw e; }
+      setEstado("✓ Orden guardado. Pulsa «Publicar ahora» para verlo en la página pública.");
     });
   }
 

@@ -137,9 +137,9 @@ tr.yo td:first-child{border-radius:10px 0 0 10px}tr.yo td:last-child{border-radi
 footer{color:var(--txt-2);font-size:.8rem;text-align:center;margin-top:18px;line-height:1.6}
 footer a{color:#9CBBFF}
 /* Menú «Info» (botones configurables desde la app: Dirección NVA › Info de la página pública) */
-.info-btn{margin-left:auto;flex:none;width:46px;height:46px;border-radius:50%;border:2px solid rgba(245,197,24,.75);background:rgba(7,15,43,.55);color:var(--balon);display:grid;place-items:center;cursor:pointer;padding:0;box-shadow:0 8px 18px -8px rgba(0,0,0,.8)}
-.info-btn svg{width:24px;height:24px}
-.info-btn[aria-expanded="true"]{background:var(--balon);color:#0D1B45}
+.info-btn{margin-left:auto;flex:none;width:44px;height:44px;border-radius:50%;border:0;background:none;display:grid;place-items:center;cursor:pointer;padding:0;filter:drop-shadow(0 6px 10px rgba(0,0,0,.45));transition:transform .15s}
+.info-btn svg{width:44px;height:44px;display:block}
+.info-btn[aria-expanded="true"]{transform:scale(.92)}
 .info-btn:focus-visible{outline:none;box-shadow:0 0 0 3px rgba(245,197,24,.45)}
 .info-menu{position:absolute;right:12px;top:calc(100% + 6px);width:min(320px,calc(100vw - 24px));background:#15296A;border:1px solid var(--borde);border-radius:16px;padding:8px;box-shadow:0 30px 70px -20px rgba(0,0,0,.85);max-height:70vh;overflow-y:auto}
 .info-menu .tit{font-family:BC,"Arial Narrow",sans-serif;font-style:italic;font-weight:800;font-size:1.15rem;color:var(--balon);padding:6px 10px 8px;text-transform:uppercase}
@@ -168,7 +168,7 @@ body.visor-abierto{overflow:hidden}
   <img src="../LOGOs/LOGO%20NVA.png" alt="">
   <div><h1>NOU VÒLEI ALZIRA</h1><p>Partidos, resultados y entrenamientos</p></div>
   <button type="button" class="info-btn" id="infoBtn" aria-haspopup="true" aria-expanded="false" aria-controls="infoMenu" aria-label="Información" title="Información" hidden>
-    <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10" fill="none" stroke="currentColor" stroke-width="2.2"/><circle cx="12" cy="7.4" r="1.5" fill="currentColor"/><path d="M12 11v6.2" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/></svg>
+    <svg viewBox="0 0 48 48" aria-hidden="true"><circle cx="24" cy="24" r="23" fill="#1E88E5"/><circle cx="24.5" cy="13.5" r="3.6" fill="#fff"/><path d="M19 20.5h8v15h3.5v3.5h-12V35.5H22V24h-3z" fill="#fff"/></svg>
   </button>
   <div class="info-menu" id="infoMenu" role="menu" aria-label="Información" hidden></div>
 </header>

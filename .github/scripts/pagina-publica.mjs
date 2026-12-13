@@ -395,7 +395,8 @@ async function publicarInfo() {
   const botones = [];
   for (const b of ((d && d.visible !== false && Array.isArray(d.botones)) ? d.botones : [])) {
     const ruta = String((b && b.archivo) || "");
-    if (!b || !b.titulo || !/^Info\/archivos\/[^/]+\.(jpe?g|png|webp|gif|pdf)$/i.test(ruta)) continue;
+    if (!b || b.mostrar === false) continue;   // casilla «mostrar» desmarcada
+    if (!b.titulo || !/^Info\/archivos\/[^/]+\.(jpe?g|png|webp|gif|pdf)$/i.test(ruta)) continue;
     const ext = path.extname(ruta).toLowerCase();
     const nombre = slug(path.basename(ruta, ext)) + ext;
     const f = path.join(dir, nombre);

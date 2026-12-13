@@ -1116,3 +1116,18 @@ body.ed-abierta { overflow: hidden; }
 .ip-switch input:focus-visible + .ip-sw { box-shadow: var(--foco); }
 .ip-switch input:disabled + .ip-sw { opacity: 0.4; }
 .ip-nota.ip-pend { color: var(--txt-aviso); font-weight: 700; }
+.ip-ayuda { color: var(--txt-2); font-size: 0.78rem; margin: 0 2px 8px; }
+.ip-fila { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; transition: transform 160ms var(--ease-sis), opacity 160ms ease; }
+.ip-fila img { -webkit-user-drag: none; pointer-events: none; }
+.ip-ordenando .ip-fila { cursor: grabbing; }
+.ip-fila.ip-arrastrando { transition: none; position: relative; z-index: 2; background: var(--sf-win-solid); border-color: var(--balon, #F5C518); box-shadow: 0 18px 40px -12px rgba(0, 0, 0, 0.8); cursor: grabbing; }
+.ip-fila.ip-oculta .ip-ver, .ip-fila.ip-oculta .ip-nom { opacity: 0.45; }
+.ip-check { flex: none; position: relative; width: 26px; height: 26px; cursor: pointer; }
+.ip-check input { position: absolute; inset: 0; opacity: 0; margin: 0; cursor: pointer; }
+.ip-check span { position: absolute; inset: 0; border-radius: 8px; border: 2px solid var(--borde-fuerte); background: rgba(7, 15, 43, 0.55); display: grid; place-items: center; }
+.ip-check input:checked + span { background: #34C784; border-color: #34C784; }
+.ip-check input:checked + span::after { content: "✓"; color: #fff; font-weight: 900; font-size: 0.95rem; line-height: 1; }
+.ip-check input:focus-visible + span { box-shadow: var(--foco); }
+.ip-check input:disabled + span { opacity: 0.5; }
+.ip-acc { grid-template-columns: repeat(2, 34px); }
+.ip-acc button { height: 34px; }

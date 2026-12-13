@@ -1078,3 +1078,29 @@ body.ed-abierta { overflow: hidden; }
 .rp-grupo-tit { color: var(--txt-1); border-bottom-color: var(--borde-fuerte); }
 .av-cfg-tit { color: var(--txt-1); }
 .av-tipo { border-color: var(--borde-fuerte); color: var(--txt-1); background: var(--sf-fila); }
+
+/* ---------------------------------------------------------------------
+   Dirección NVA › Info de la página pública (info-publica.js)
+   --------------------------------------------------------------------- */
+.ip-box { width: 100%; max-width: 460px; max-height: calc(100vh - 32px); overflow-y: auto; }
+.ip-txt { color: var(--txt-2); font-size: 0.88rem; margin: -4px 0 12px; line-height: 1.4; }
+.ip-txt b { color: var(--txt-1); }
+.ip-vacio { color: var(--txt-2); font-size: 0.92rem; margin: 6px 0 12px; }
+.ip-fila { display: flex; align-items: center; gap: 10px; padding: 8px; margin-bottom: 8px; border-radius: var(--r-md); background: var(--sf-fila); border: 1px solid var(--borde); }
+.ip-ver { flex: none; width: 52px; height: 52px; padding: 0; border: 1px solid var(--borde); border-radius: var(--r-sm); background: rgba(7, 15, 43, 0.55); overflow: hidden; display: grid; place-items: center; cursor: pointer; font-size: 1.5rem; }
+.ip-ver img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.ip-nom { flex: 1; min-width: 0; line-height: 1.25; }
+.ip-nom b { display: block; color: var(--txt-1); font-size: 0.98rem; overflow-wrap: anywhere; }
+.ip-nom small { color: var(--txt-2); font-size: 0.78rem; font-weight: 600; }
+.ip-acc { flex: none; display: grid; grid-template-columns: repeat(2, 34px); gap: 4px; }
+.ip-acc button { width: 34px; height: 30px; padding: 0; border: 0; border-radius: 9px; background: rgba(233, 238, 250, 0.08); box-shadow: inset 0 0 0 1px var(--borde); color: var(--txt-1); font-size: 0.85rem; cursor: pointer; }
+.ip-acc button:disabled { opacity: 0.3; cursor: default; }
+.ip-form { margin-top: 10px; padding: 12px; border-radius: var(--r-md); background: var(--sf-campo); border: 1px solid var(--borde-fuerte); }
+.ip-form-tit { font-weight: 800; color: #fff; margin-bottom: 8px; }
+.ip-form label { display: block; color: var(--txt-2); font-size: 0.78rem; font-weight: 700; margin: 6px 0 4px; }
+.ip-linea { display: flex; gap: 8px; }
+.ip-linea .app-input { margin-bottom: 0; }
+.ip-icono { flex: none; width: 58px !important; text-align: center; }
+.ip-elegido { color: var(--txt-2); font-size: 0.82rem; overflow-wrap: anywhere; }
+.ip-estado { min-height: 1.2em; margin-top: 10px; color: var(--txt-ok); font-size: 0.85rem; font-weight: 600; }
+.ip-nota { color: var(--txt-2); font-size: 0.76rem; line-height: 1.4; margin: 8px 2px 0; }

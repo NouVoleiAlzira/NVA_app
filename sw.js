@@ -1,6 +1,6 @@
 // Service Worker - Nou Volei Alzira
 // Sube el número de versión cada vez que quieras forzar una renovación completa de la caché.
-const VERSION = "nva-v262";
+const VERSION = "nva-v263";
 
 const SHELL_CACHE = VERSION + "-shell";
 const CDN_CACHE = VERSION + "-cdn";
@@ -42,6 +42,7 @@ const SHELL_FILES = [
   "suscribir-calendario.js",
   "cuadrante-pdf.js",
   "drive-pdfs.js",
+  "info-publica.js",
   "fichas-federacion.js",
   "kilometraje.js",
   "manifest.json",

@@ -136,15 +136,50 @@ tr.yo td:first-child{border-radius:10px 0 0 10px}tr.yo td:last-child{border-radi
 .vacio{color:var(--txt-2);font-size:.92rem;margin:4px 0;line-height:1.4}
 footer{color:var(--txt-2);font-size:.8rem;text-align:center;margin-top:18px;line-height:1.6}
 footer a{color:#9CBBFF}
+/* Menú «Info» (botones configurables desde la app: Dirección NVA › Info de la página pública) */
+.info-btn{margin-left:auto;flex:none;width:46px;height:46px;border-radius:50%;border:2px solid rgba(245,197,24,.75);background:rgba(7,15,43,.55);color:var(--balon);display:grid;place-items:center;cursor:pointer;padding:0;box-shadow:0 8px 18px -8px rgba(0,0,0,.8)}
+.info-btn svg{width:24px;height:24px}
+.info-btn[aria-expanded="true"]{background:var(--balon);color:#0D1B45}
+.info-btn:focus-visible{outline:none;box-shadow:0 0 0 3px rgba(245,197,24,.45)}
+.info-menu{position:absolute;right:12px;top:calc(100% + 6px);width:min(320px,calc(100vw - 24px));background:#15296A;border:1px solid var(--borde);border-radius:16px;padding:8px;box-shadow:0 30px 70px -20px rgba(0,0,0,.85);max-height:70vh;overflow-y:auto}
+.info-menu .tit{font-family:BC,"Arial Narrow",sans-serif;font-style:italic;font-weight:800;font-size:1.15rem;color:var(--balon);padding:6px 10px 8px;text-transform:uppercase}
+.info-opc{display:flex;align-items:center;gap:12px;width:100%;padding:12px 10px;margin-bottom:4px;border-radius:12px;border:1px solid var(--borde);background:var(--fila);font-weight:700;font-size:1.05rem;text-align:left;cursor:pointer}
+.info-opc:last-child{margin-bottom:0}
+.info-opc:hover{background:rgba(233,238,250,.11)}
+.info-opc .ico{width:34px;height:34px;flex:none;border-radius:10px;display:grid;place-items:center;font-size:1.1rem;background:linear-gradient(135deg,#FFE070,#F5C518)}
+.info-opc .t{flex:1;min-width:0;overflow-wrap:anywhere}
+.info-opc .k{color:var(--txt-2);font-size:.75rem;font-weight:700}
+.info-opc:focus-visible{outline:none;box-shadow:0 0 0 3px rgba(245,197,24,.45)}
+.visor{position:fixed;inset:0;z-index:50;display:flex;flex-direction:column;background:#070F2B}
+.visor-barra{display:flex;align-items:center;gap:8px;padding:calc(10px + env(safe-area-inset-top)) 12px 10px;border-bottom:1px solid var(--borde)}
+.visor-barra h2{flex:1;min-width:0;margin:0;font-family:BC,"Arial Narrow",sans-serif;font-style:italic;font-weight:800;font-size:1.3rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.visor-b{flex:none;height:42px;min-width:42px;padding:0 12px;border-radius:12px;border:1px solid var(--borde);background:rgba(233,238,250,.08);font-weight:700;font-size:.9rem;display:grid;place-items:center;text-decoration:none;cursor:pointer}
+.visor-cuerpo{flex:1;overflow:auto;-webkit-overflow-scrolling:touch;padding:12px 12px calc(16px + env(safe-area-inset-bottom));text-align:center}
+.visor-cuerpo img,.visor-cuerpo canvas{display:block;max-width:100%;height:auto;margin:0 auto 10px;border-radius:8px;background:#fff;cursor:zoom-in}
+.visor-cuerpo.zoom img,.visor-cuerpo.zoom canvas{max-width:none;width:200%;cursor:zoom-out}
+.visor-ayuda{color:var(--txt-2);font-size:.78rem;margin:0 0 10px}
+body.visor-abierto{overflow:hidden}
 [hidden]{display:none!important}
-@media (min-width:600px){header{justify-content:center}}
+@media (min-width:600px){header{justify-content:center}.info-btn{position:absolute;right:16px;top:calc(50% + env(safe-area-inset-top) / 2);transform:translateY(-50%)}}
 </style>
 </head>
 <body>
 <header>
   <img src="../LOGOs/LOGO%20NVA.png" alt="">
   <div><h1>NOU VÒLEI ALZIRA</h1><p>Partidos, resultados y entrenamientos</p></div>
+  <button type="button" class="info-btn" id="infoBtn" aria-haspopup="true" aria-expanded="false" aria-controls="infoMenu" aria-label="Información" title="Información" hidden>
+    <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10" fill="none" stroke="currentColor" stroke-width="2.2"/><circle cx="12" cy="7.4" r="1.5" fill="currentColor"/><path d="M12 11v6.2" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/></svg>
+  </button>
+  <div class="info-menu" id="infoMenu" role="menu" aria-label="Información" hidden></div>
 </header>
+<div class="visor" id="visor" role="dialog" aria-modal="true" aria-labelledby="visorTit" hidden>
+  <div class="visor-barra">
+    <h2 id="visorTit"></h2>
+    <a class="visor-b" id="visorBajar" href="#" download aria-label="Descargar" title="Descargar">⬇️</a>
+    <button type="button" class="visor-b" id="visorCerrar" aria-label="Cerrar">✕</button>
+  </div>
+  <div class="visor-cuerpo" id="visorCuerpo"></div>
+</div>
 <main>
   <div class="selector" id="selector"></div>
   <div id="vista"><p class="vacio">Cargando…</p></div>
@@ -491,6 +526,96 @@ footer a{color:#9CBBFF}
   }).catch(() => {
     document.getElementById("vista").innerHTML = `<p class="vacio">No se han podido cargar los partidos. Inténtalo de nuevo en un rato.</p>`;
   });
+})();
+
+// ---------- Menú «Info»: botones que abren una imagen o un PDF (info/info.json) ----------
+(function () {
+  "use strict";
+  const esc = v => String(v == null ? "" : v).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+  const btn = document.getElementById("infoBtn"), menu = document.getElementById("infoMenu");
+  const visor = document.getElementById("visor"), cuerpo = document.getElementById("visorCuerpo");
+  let botones = [], enHistorial = false;
+  const seguro = a => /^info\/[a-z0-9._-]+$/i.test(a || "");
+
+  function abrirMenu(si) {
+    menu.hidden = !si; btn.setAttribute("aria-expanded", si);
+    if (si) { const p = menu.querySelector(".info-opc"); if (p) p.focus(); }
+  }
+  function pintarMenu() {
+    menu.innerHTML = `<div class="tit">Información</div>` + botones.map((b, i) =>
+      `<button type="button" class="info-opc" role="menuitem" data-i="${i}"><span class="ico" aria-hidden="true">${esc(b.icono || (b.tipo === "pdf" ? "📄" : "🖼️"))}</span><span class="t">${esc(b.titulo)}</span><span class="k">${b.tipo === "pdf" ? "PDF" : ""}</span></button>`).join("");
+  }
+  // Las mismas funciones que el cuadrante para pintar el PDF (pdf.js desde cdnjs)
+  const PDFJS = "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js";
+  const PDFJS_WORKER = "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js";
+  let lib = null;
+  function pdfjs() {
+    if (window.pdfjsLib) return Promise.resolve(window.pdfjsLib);
+    if (!lib) lib = new Promise((ok, mal) => {
+      const s = document.createElement("script");
+      s.src = PDFJS; s.onload = () => {
+        window.pdfjsLib.GlobalWorkerOptions.workerSrc = URL.createObjectURL(new Blob([`importScripts("${PDFJS_WORKER}");`], { type: "text/javascript" }));
+        ok(window.pdfjsLib);
+      };
+      s.onerror = () => { lib = null; mal(new Error("pdf.js")); };
+      document.head.appendChild(s);
+    });
+    return lib;
+  }
+  async function pintarPdf(src) {
+    try {
+      const pdf = await (await pdfjs()).getDocument(src).promise;
+      cuerpo.innerHTML = `<p class="visor-ayuda">Toca para ampliar</p>`;
+      for (let n = 1; n <= pdf.numPages; n++) {
+        if (visor.hidden) return;
+        const pg = await pdf.getPage(n);
+        const vp = pg.getViewport({ scale: 2 });
+        const cv = document.createElement("canvas");
+        cv.width = Math.round(vp.width); cv.height = Math.round(vp.height);
+        await pg.render({ canvasContext: cv.getContext("2d"), viewport: vp }).promise;
+        cuerpo.appendChild(cv);
+      }
+    } catch (e) {
+      cuerpo.innerHTML = `<p class="vacio">No se puede mostrar el PDF aquí.</p><p><a class="btn b-azul" style="display:inline-flex;padding:0 18px" href="${esc(src)}" target="_blank" rel="noopener">👁️ Abrir el PDF</a></p>`;
+    }
+  }
+  function abrirVisor(b) {
+    if (!seguro(b.archivo)) return;
+    abrirMenu(false);
+    document.getElementById("visorTit").textContent = (b.icono ? b.icono + " " : "") + b.titulo;
+    const bajar = document.getElementById("visorBajar");
+    bajar.href = b.archivo; bajar.setAttribute("download", b.titulo.replace(/[\\/:*?"<>|]+/g, "") + "." + b.archivo.split(".").pop());
+    cuerpo.classList.remove("zoom");
+    cuerpo.innerHTML = b.tipo === "pdf" ? `<p class="visor-ayuda">Cargando…</p>`
+      : `<p class="visor-ayuda">Toca la imagen para ampliarla</p><img src="${esc(b.archivo)}" alt="${esc(b.titulo)}">`;
+    visor.hidden = false; document.body.classList.add("visor-abierto");
+    // El botón «atrás» del móvil cierra la imagen y no la página
+    try { history.pushState({ visor: 1 }, ""); enHistorial = true; } catch (e) {}
+    document.getElementById("visorCerrar").focus();
+    if (b.tipo === "pdf") pintarPdf(b.archivo);
+  }
+  function cerrarVisor(desdeAtras) {
+    if (visor.hidden) return;
+    visor.hidden = true; document.body.classList.remove("visor-abierto"); cuerpo.innerHTML = "";
+    if (enHistorial && !desdeAtras) { enHistorial = false; history.back(); }
+    enHistorial = false;
+    btn.focus();
+  }
+  btn.addEventListener("click", e => { e.stopPropagation(); abrirMenu(menu.hidden); });
+  menu.addEventListener("click", e => { const o = e.target.closest(".info-opc"); if (o) abrirVisor(botones[+o.dataset.i]); });
+  document.addEventListener("click", e => { if (!menu.hidden && !e.target.closest("#infoMenu,#infoBtn")) abrirMenu(false); });
+  document.getElementById("visorCerrar").addEventListener("click", () => cerrarVisor(false));
+  cuerpo.addEventListener("click", e => { if (e.target.closest("img,canvas")) cuerpo.classList.toggle("zoom"); });
+  window.addEventListener("popstate", () => { if (!visor.hidden) cerrarVisor(true); });
+  document.addEventListener("keydown", e => {
+    if (e.key !== "Escape") return;
+    if (!visor.hidden) cerrarVisor(false); else if (!menu.hidden) { abrirMenu(false); btn.focus(); }
+  });
+  fetch("info/info.json", { cache: "no-cache" }).then(r => (r.ok ? r.json() : null)).then(d => {
+    botones = ((d && d.botones) || []).filter(b => b && b.titulo && seguro(b.archivo));
+    if (!botones.length) return;
+    pintarMenu(); btn.hidden = false;
+  }).catch(() => {});
 })();
 
 // Para poder instalar la página como app (Chrome) y verla sin conexión

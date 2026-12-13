@@ -14,6 +14,8 @@
 //    · entrenamientos y partidos anulados con su motivo, SIN quién lo anuló
 //      (Historial/anulaciones.json)
 //    · escudos (Escudos/escudos.json y sus imágenes)
+//    · menú «Info» (Info/info.json y sus imágenes o PDF, que el club sube
+//      para las familias desde Dirección NVA) → partidos/info/
 //  Nunca: jugadoras, entrenadores, delegados, correos ni usuarios.
 //
 //  Uso:
@@ -380,4 +382,38 @@ async function main() {
   if (fs.existsSync(dirEsc)) for (const n of fs.readdirSync(dirEsc)) if (!escUsados.has(n)) fs.unlinkSync(path.join(dirEsc, n));
 }
 
-main().catch(e => { console.error(e); process.exit(1); });
+// ---------- Menú «Info» (Dirección NVA › Info de la página pública) ----------
+// partidos/info/info.json: { botones: [{ titulo, icono, tipo, archivo }] } y los archivos.
+// Cada archivo subido tiene un nombre nuevo: solo se descargan los que aún no están.
+async function publicarInfo() {
+  const dir = path.join(SALIDA, "info");
+  const d = await leerJson("Info/info.json", null);
+  if (!d) { console.log("Info: todavía no hay botones."); }
+  const usados = new Set(["info.json"]);
+  const botones = [];
+  for (const b of ((d && Array.isArray(d.botones)) ? d.botones : [])) {
+    const ruta = String((b && b.archivo) || "");
+    if (!b || !b.titulo || !/^Info\/archivos\/[^/]+\.(jpe?g|png|webp|gif|pdf)$/i.test(ruta)) continue;
+    const ext = path.extname(ruta).toLowerCase();
+    const nombre = slug(path.basename(ruta, ext)) + ext;
+    const f = path.join(dir, nombre);
+    if (!fs.existsSync(f)) {
+      const datos = await leerBinario(ruta);
+      if (!datos) { console.warn(`Info: no se pudo descargar ${ruta}`); continue; }
+      fs.mkdirSync(dir, { recursive: true });
+      fs.writeFileSync(f, datos);
+    }
+    usados.add(nombre);
+    botones.push({ titulo: String(b.titulo).slice(0, 60), icono: String(b.icono || "").slice(0, 8), tipo: ext === ".pdf" ? "pdf" : "imagen", archivo: "info/" + nombre });
+  }
+  fs.mkdirSync(dir, { recursive: true });
+  const fInfo = path.join(dir, "info.json");
+  const texto = JSON.stringify({ botones }, null, 1) + "\n";
+  if (!fs.existsSync(fInfo) || fs.readFileSync(fInfo, "utf8") !== texto) fs.writeFileSync(fInfo, texto);
+  for (const n of fs.readdirSync(dir)) if (!usados.has(n)) fs.unlinkSync(path.join(dir, n));
+  console.log(`Info: ${botones.length} botones.`);
+}
+
+main()
+  .then(() => publicarInfo().catch(e => console.warn("Info: no se pudo publicar", e.message)))
+  .catch(e => { console.error(e); process.exit(1); });

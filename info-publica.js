@@ -5,10 +5,13 @@
 //  - Se guarda en la carpeta Info/:
 //      Info/info.json             { version, actualizado, botones: [{ id, titulo, icono, tipo, archivo }] }
 //      Info/archivos/<id>-<t>.<ext>  la imagen (jpg/png/webp) o el PDF
+//      Info/publicado.json        copia de lo anterior al pulsar «Publicar ahora»
 //    Cada archivo nuevo lleva otro nombre: la tarea de la página pública
 //    solo descarga los que aún no tiene (no gasta Supabase de más).
-//  - La tarea .github/workflows/pagina-publica.yml lo copia a partidos/info/
-//    (3 veces al día o al pulsar «Publicar ahora»).
+//  - «visible»: el interruptor de arriba muestra u oculta el botón ℹ️.
+//  - La tarea .github/workflows/pagina-publica.yml copia Info/publicado.json
+//    a partidos/info/. Solo cambia al pulsar «Publicar ahora» (Vic, 2026-12-13):
+//    las ejecuciones de las 8:15, 14:15 y 21:15 publican la misma copia.
 //  - La primera vez ofrece crear «Señales arbitrales» y «Normas básicas»
 //    con las imágenes de info-inicial/.
 //  Usa de app.js: ghSettings, utf8_to_b64, b64_to_utf8, escapeHtml.
@@ -18,6 +21,7 @@
   "use strict";
 
   const INFO_FILE = "Info/info.json";
+  const PUBLICADO = "Info/publicado.json";
   const DIR = "Info/archivos";
   const MAX_LADO = 2000;               // px del lado mayor de una imagen
   const MAX_IMG = 1.5 * 1024 * 1024;   // una imagen más grande se recomprime
@@ -38,10 +42,11 @@
   let editando = null;    // null = cerrado · {} = nuevo · { id… } = modificar
   let elegido = null;     // { b64, ext, tipo, nombre } del archivo elegido en el formulario
   let ocupado = false;
+  let publicado = null;   // huella de lo publicado (null = nunca)
   const miniaturas = {};  // ruta -> URL blob (para ver la imagen)
 
   function normalizar(d) {
-    const out = { version: 1, actualizado: String((d && d.actualizado) || ""), botones: [] };
+    const out = { version: 1, actualizado: String((d && d.actualizado) || ""), visible: !(d && d.visible === false), botones: [] };
     ((d && Array.isArray(d.botones)) ? d.botones : []).forEach(b => {
       if (!b || !b.titulo || !b.archivo) return;
       out.botones.push({ id: String(b.id || uid()), titulo: String(b.titulo).slice(0, 60), icono: String(b.icono || "").slice(0, 8),
@@ -58,7 +63,14 @@
     const j = await r.json();
     sha = j.sha || "";
     datos = normalizar(JSON.parse(b64_to_utf8(j.content || "")));
+    publicado = null;
+    try {
+      const rp = await fetch(api(PUBLICADO), { cache: "no-store" });
+      if (rp.ok) publicado = huella(normalizar(JSON.parse(b64_to_utf8((await rp.json()).content || ""))));
+    } catch (e) { /* sin copia publicada */ }
   }
+  const huella = (d) => JSON.stringify({ v: d.visible, b: d.botones.map(b => [b.titulo, b.icono, b.tipo, b.archivo]) });
+  const sinPublicar = () => !!datos && huella(datos) !== publicado;
 
   async function mensajeError(r, que) {
     if (r.status === 403) return `No tienes permiso para cambiar la Info de la página pública. Si eres el propietario, falta ejecutar en Supabase el SQL 20261213000001_info_pagina_publica.sql.`;
@@ -72,6 +84,22 @@
     const r = await fetch(api(INFO_FILE), { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(cuerpo) });
     if (!r.ok) throw new Error(await mensajeError(r, "la lista de botones"));
     sha = ((await r.json()).content || {}).sha || "";
+  }
+
+  // «Publicar ahora»: copia la Info a Info/publicado.json y relanza la tarea de la página pública
+  async function publicar(boton) {
+    if (!datos) { nvaAviso("Todavía no hay Info que publicar."); return; }
+    await conOcupado("Publicando…", async () => {
+      let shaP = "";
+      try { const g = await fetch(api(PUBLICADO), { cache: "no-store" }); if (g.ok) shaP = (await g.json()).sha || ""; } catch (e) {}
+      const copia = { version: 1, publicado: new Date().toISOString(), visible: datos.visible, botones: datos.botones };
+      const r = await fetch(api(PUBLICADO), { method: "PUT", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ message: "Publicar la Info", content: utf8_to_b64(JSON.stringify(copia, null, 2)), ...(shaP && { sha: shaP }) }) });
+      if (!r.ok) throw new Error(await mensajeError(r, "la Info publicada"));
+      publicado = huella(datos);
+      pintar(); setEstado("");
+    });
+    if (publicado === huella(datos) && window.nvaActualizarPaginaPublica) await window.nvaActualizarPaginaPublica(boton);
   }
 
   async function subirArchivo(ruta, b64) {
@@ -123,18 +151,21 @@
           <div class="modal-title">ℹ️ Info de la página pública</div>
           <button class="btn-close-modal" onclick="closeInfoPublica()" aria-label="Cerrar">✕</button>
         </div>
+        <label class="ip-switch" id="ipVisibleFila"><span><b>Mostrar el botón ℹ️ en la página pública</b><small id="ipVisibleTxt"></small></span>
+          <input type="checkbox" id="ipVisible" role="switch"><span class="ip-sw" aria-hidden="true"></span></label>
         <p class="ip-txt">Botones del menú <b>ℹ️</b> de la página pública. Cada botón abre una imagen o un PDF.</p>
         <div id="ipLista"></div>
         <div id="ipForm"></div>
         <div class="ip-estado" id="ipEstado" aria-live="polite"></div>
         <button class="btn-pdf-mode2" id="ipPublicar" style="margin:10px 0 0;">🔄 Publicar ahora en la página pública</button>
-        <p class="ip-nota">Los cambios salen solos en la página pública 3 veces al día (8:15, 14:15 y 21:15). «Publicar ahora» los lleva en 2 o 3 minutos.</p>
+        <p class="ip-nota" id="ipPendiente"></p>
         <input type="file" id="ipArchivo" accept="image/*,application/pdf,.pdf" style="display:none">
       </div>`;
     document.body.appendChild(m);
     m.addEventListener("click", alPulsar);
     $("ipArchivo").addEventListener("change", alElegirArchivo);
-    $("ipPublicar").addEventListener("click", ev => { if (window.nvaActualizarPaginaPublica) window.nvaActualizarPaginaPublica(ev.currentTarget); });
+    $("ipPublicar").addEventListener("click", ev => publicar(ev.currentTarget));
+    $("ipVisible").addEventListener("change", cambiarVisible);
     return m;
   }
 
@@ -145,6 +176,15 @@
     if (!lista) return;
     const edita = puedeEditar();
     $("ipPublicar").hidden = !edita;
+    const vis = !datos || datos.visible;
+    $("ipVisible").checked = vis; $("ipVisible").disabled = !edita || !datos;
+    $("ipVisibleTxt").textContent = !datos ? "Crea primero los botones" : vis ? "Visible para las familias" : "Oculto: no sale en la página pública";
+    const pend = $("ipPendiente");
+    if (pend) {
+      pend.className = "ip-nota" + (sinPublicar() ? " ip-pend" : "");
+      pend.textContent = !datos ? "" : sinPublicar() ? "⚠️ Hay cambios sin publicar: no se verán en la página pública hasta que pulses «Publicar ahora»."
+        : "✓ La página pública tiene esta Info. Los cambios solo se publican al pulsar «Publicar ahora».";
+    }
     if (!datos || !datos.botones.length) {
       lista.innerHTML = `<p class="ip-vacio">Todavía no hay botones${datos ? "" : " (la Info no se ha creado aún)"}.</p>
         ${edita ? `<button class="btn-pdf-mode2" data-a="iniciales" style="margin-bottom:10px;">✨ Crear «Señales arbitrales» y «Normas básicas»</button>` : ""}`;
@@ -227,7 +267,7 @@
         const viejo = datos.botones.slice();
         [datos.botones[i], datos.botones[j]] = [datos.botones[j], datos.botones[i]];
         try { await guardarJson(); } catch (e) { datos.botones = viejo; pintar(); throw e; }
-        pintar(); setEstado("✓ Guardado. Se verá en la página pública al publicarse.");
+        pintar(); setEstado("✓ Guardado. Pulsa «Publicar ahora» para verlo en la página pública.");
       });
       return;
     }
@@ -239,9 +279,19 @@
         try { await guardarJson(); } catch (e) { datos.botones = viejo; pintar(); throw e; }
         await borrarArchivo(bt.archivo);
         if (editando && editando.id === bt.id) { editando = null; elegido = null; }
-        pintar(); setEstado("✓ Botón eliminado. Desaparecerá de la página pública al publicarse.");
+        pintar(); setEstado("✓ Botón eliminado. Pulsa «Publicar ahora» para quitarlo de la página pública.");
       });
     }
+  }
+
+  async function cambiarVisible(ev) {
+    const si = ev.target.checked;
+    if (!datos) { ev.target.checked = true; return; }
+    await conOcupado("Guardando…", async () => {
+      datos.visible = si;
+      try { await guardarJson(); } catch (e) { datos.visible = !si; pintar(); throw e; }
+      pintar(); setEstado(si ? "✓ Botón ℹ️ visible. Pulsa «Publicar ahora» para que salga." : "✓ Botón ℹ️ oculto. Pulsa «Publicar ahora» para quitarlo de la página pública.");
+    });
   }
 
   async function alElegirArchivo(ev) {
@@ -282,7 +332,7 @@
       if (viejo && viejo !== archivo) await borrarArchivo(viejo);
       editando = null; elegido = null;
       await cargarMiniaturas();
-      pintar(); setEstado(`✓ ${nuevo ? "Botón añadido" : "Botón modificado"}. Se verá en la página pública al publicarse.`);
+      pintar(); setEstado(`✓ ${nuevo ? "Botón añadido" : "Botón modificado"}. Pulsa «Publicar ahora» para verlo en la página pública.`);
     });
   }
 

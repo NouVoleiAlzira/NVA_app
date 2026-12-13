@@ -14,8 +14,8 @@
 //    · entrenamientos y partidos anulados con su motivo, SIN quién lo anuló
 //      (Historial/anulaciones.json)
 //    · escudos (Escudos/escudos.json y sus imágenes)
-//    · menú «Info» (Info/info.json y sus imágenes o PDF, que el club sube
-//      para las familias desde Dirección NVA) → partidos/info/
+//    · menú «Info» (Info/publicado.json y sus imágenes o PDF, que el club
+//      sube y publica para las familias desde Dirección NVA) → partidos/info/
 //  Nunca: jugadoras, entrenadores, delegados, correos ni usuarios.
 //
 //  Uso:
@@ -387,11 +387,13 @@ async function main() {
 // Cada archivo subido tiene un nombre nuevo: solo se descargan los que aún no están.
 async function publicarInfo() {
   const dir = path.join(SALIDA, "info");
-  const d = await leerJson("Info/info.json", null);
-  if (!d) { console.log("Info: todavía no hay botones."); }
+  // Solo lo que se publicó con «Publicar ahora» (Info/publicado.json), no lo que se está editando
+  const d = await leerJson("Info/publicado.json", null);
+  if (!d) { console.log("Info: todavía no se ha publicado."); }
+  else if (d.visible === false) { console.log("Info: botón oculto."); }
   const usados = new Set(["info.json"]);
   const botones = [];
-  for (const b of ((d && Array.isArray(d.botones)) ? d.botones : [])) {
+  for (const b of ((d && d.visible !== false && Array.isArray(d.botones)) ? d.botones : [])) {
     const ruta = String((b && b.archivo) || "");
     if (!b || !b.titulo || !/^Info\/archivos\/[^/]+\.(jpe?g|png|webp|gif|pdf)$/i.test(ruta)) continue;
     const ext = path.extname(ruta).toLowerCase();

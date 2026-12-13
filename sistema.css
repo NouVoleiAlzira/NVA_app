@@ -1104,3 +1104,15 @@ body.ed-abierta { overflow: hidden; }
 .ip-elegido { color: var(--txt-2); font-size: 0.82rem; overflow-wrap: anywhere; }
 .ip-estado { min-height: 1.2em; margin-top: 10px; color: var(--txt-ok); font-size: 0.85rem; font-weight: 600; }
 .ip-nota { color: var(--txt-2); font-size: 0.76rem; line-height: 1.4; margin: 8px 2px 0; }
+.ip-switch { display: flex; align-items: center; gap: 12px; padding: 12px; margin: -2px 0 12px; border-radius: var(--r-md); background: var(--sf-campo); border: 1px solid var(--borde-fuerte); cursor: pointer; }
+.ip-switch > span:first-child { flex: 1; min-width: 0; line-height: 1.25; }
+.ip-switch b { display: block; color: #fff; font-size: 0.95rem; }
+.ip-switch small { color: var(--txt-2); font-size: 0.78rem; font-weight: 600; }
+.ip-switch input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+.ip-sw { flex: none; position: relative; width: 50px; height: 28px; border-radius: 999px; background: rgba(233, 238, 250, 0.18); transition: background-color 160ms ease; }
+.ip-sw::after { content: ""; position: absolute; top: 3px; left: 3px; width: 22px; height: 22px; border-radius: 50%; background: #fff; box-shadow: 0 2px 6px rgba(0, 0, 0, 0.4); transition: transform 160ms var(--ease-sis); }
+.ip-switch input:checked + .ip-sw { background: #34C784; }
+.ip-switch input:checked + .ip-sw::after { transform: translateX(22px); }
+.ip-switch input:focus-visible + .ip-sw { box-shadow: var(--foco); }
+.ip-switch input:disabled + .ip-sw { opacity: 0.4; }
+.ip-nota.ip-pend { color: var(--txt-aviso); font-weight: 700; }

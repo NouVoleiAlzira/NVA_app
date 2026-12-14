@@ -144,6 +144,8 @@ tr.yo td:first-child{border-radius:10px 0 0 10px}tr.yo td:last-child{border-radi
 .dia .aviso-eq{flex:none;max-width:48%;margin-left:auto;text-align:center;justify-content:center}
 .dia.x{opacity:.8;background:repeating-linear-gradient(135deg,rgba(255,255,255,.05) 0 8px,transparent 8px 16px)}
 .dia.x .h{text-decoration:line-through}
+.dia.anulado{border-color:#E52837;box-shadow:inset 0 0 14px rgba(229,40,55,.55),inset 0 0 3px rgba(229,40,55,.8)}
+.dia.anulado .anul{border-color:#E52837}
 .eqn{font-weight:800;color:var(--balon);font-size:.85rem;margin-bottom:2px;text-transform:uppercase}
 .vacio{color:var(--txt-2);font-size:.92rem;margin:4px 0;line-height:1.4}
 footer{color:var(--txt-2);font-size:.8rem;text-align:center;margin-top:18px;line-height:1.6}
@@ -409,7 +411,7 @@ body.visor-abierto{overflow:hidden}
       const a = (eq.anulados || {})[t.f], c = t.cambio;
       const nota = t.movido ? `<span class="aviso-eq">⚠️ Cambiado al ${esc(corto(t.movido))}</span>`
         : c ? `<span class="aviso-eq">⚠️ Cambiado${c.de !== t.f ? ` · antes ${esc(corto(c.de))}` : ""}</span>` : "";
-      return `<div class="dia${a || t.movido ? " x" : ""}"><div class="d">${DIAS_C[fecha(t.f).getDay()].toUpperCase()}<small>${fecha(t.f).getDate()}/${fecha(t.f).getMonth() + 1}</small></div>
+      return `<div class="dia${a || t.movido ? " x" : ""}${a ? " anulado" : ""}"><div class="d">${DIAS_C[fecha(t.f).getDay()].toUpperCase()}<small>${fecha(t.f).getDate()}/${fecha(t.f).getMonth() + 1}</small></div>
         <div class="info"><div class="h">${esc(t.ini)} - ${esc(t.fin)}</div><div class="c">${esc(t.lugar)}</div></div>${a ? `<span class="anul">🚫 Anulado · ${motivo(a)}</span>` : nota}</div>`;
     }).join("");
     const cual = semana === 0 ? "Esta semana" : semana === 1 ? "Próxima semana" : `Dentro de ${semana} semanas`;

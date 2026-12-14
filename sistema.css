@@ -1131,3 +1131,14 @@ body.ed-abierta { overflow: hidden; }
 .ip-check input:disabled + span { opacity: 0.5; }
 .ip-acc { grid-template-columns: repeat(2, 34px); }
 .ip-acc button { height: 34px; }
+
+/* Historial de entrenamientos/partidos: botón «Pendiente» junto a cerrar */
+.btn-hist-pend {
+  flex: none; margin-left: auto;
+  border: 1px solid var(--borde); border-radius: 999px;
+  background: rgba(255,255,255,0.08); color: #fff;
+  padding: 7px 12px; font: inherit; font-size: 0.8rem; font-weight: 700;
+  white-space: nowrap; cursor: pointer;
+}
+.btn-hist-pend.activo { background: var(--balon); color: var(--noche); border-color: transparent; }
+.hist-pend-info { font-size: 0.8rem; color: var(--niebla); margin: 0 4px 10px; }

@@ -2935,6 +2935,7 @@
   async function openHistoryModal() {
     historyLimit = HISTORY_PAGE;
     document.getElementById("historyTitle").innerText = `📜 Entrenamientos ${historyTeamLabel()}`;
+    resetPendientes("train");
     document.getElementById("modalHistory").classList.add("active");
 
     // Refresca los registros desde GitHub antes de listarlos, para que el
@@ -2984,6 +2985,63 @@
     });
     historyMoreButton(container, historyLimit, teamLogs.length, () => { historyLimit += HISTORY_PAGE; renderHistoryList(); });
     fillLogDatesFromCommits(teamLogs.slice(0, historyLimit), 'train');
+  }
+
+  // --- «Pendiente»: entrenamientos/partidos sin registrar del equipo (avisos.js calcula la lista) ---
+  window.nvaEntrenoRegistrado = (equipo, fecha) => allTrainingLogs.some(l => l && l.equipo === equipo && l.fecha === fecha);
+  const histPend = { train: false, match: false };
+  function setPendBtn(kind) {
+    const b = document.getElementById("btnPend_" + kind);
+    if (b) { b.textContent = histPend[kind] ? "📜 Registrados" : "⏳ Pendiente"; b.classList.toggle("activo", histPend[kind]); }
+  }
+  function resetPendientes(kind) { histPend[kind] = false; setPendBtn(kind); }
+  async function togglePendientes(kind) {
+    histPend[kind] = !histPend[kind];
+    setPendBtn(kind);
+    if (!histPend[kind]) { if (kind === "match") renderMatchHistoryList(); else renderHistoryList(); return; }
+    const container = document.getElementById(kind === "match" ? "matchHistoryListContainer" : "historyListContainer");
+    container.innerHTML = `<p style="text-align:center; font-size:0.85rem; color:#64748b; padding:20px;">Buscando lo que falta por registrar...</p>`;
+    let items = [];
+    try { items = window.nvaPendientesEquipo ? await window.nvaPendientesEquipo(currentTeam, kind) : []; } catch (e) { console.error(e); }
+    if (!histPend[kind]) return;
+    const que = kind === "match" ? "partidos" : "entrenamientos";
+    if (!items.length) {
+      container.innerHTML = `<p style="text-align:center; font-size:0.85rem; color:#64748b; padding:20px;">✅ No hay ${que} sin registrar esta temporada.</p>`;
+      return;
+    }
+    const fecha = window.nvaFechaLarga || (f => f);
+    container.innerHTML = `<p class="hist-pend-info">${items.length} ${que} sin registrar (desde el 1 de septiembre hasta ayer).</p>`;
+    items.forEach(it => {
+      const card = document.createElement("div");
+      card.className = "history-card hist-pend-card";
+      card.innerHTML = `
+        <div>
+          <div style="font-weight:700; font-size:0.85rem; color:var(--azul-dark);">📅 ${escapeHtml(fecha(it.date))}${it.hora ? ` · ${escapeHtml(it.hora)}` : ""}</div>
+          ${it.rival ? `<div style="font-size:0.75rem; margin-top:2px;">${escapeHtml(it.rival)}</div>` : ""}
+        </div>
+        <div class="history-actions">
+          <button class="btn-edit-history" onclick="registrarPendiente(${jsArg(kind)}, ${jsArg(it.date)}, ${it.n || 1})">📝 Registrar</button>
+        </div>`;
+      container.appendChild(card);
+    });
+  }
+  function registrarPendiente(kind, fecha, n) {
+    if (kind === "match") {
+      document.getElementById("matchDatePicker").value = fecha;
+      setCurrentMatchNum(n);
+      matchEditing = null;
+      initMatchData();
+      matchCommentBoxOpen = {};
+      loadMatchScoreForDate();
+      renderMatchScoreboard();
+      renderMatchPlayers();
+      closeMatchHistoryModal();
+    } else {
+      document.getElementById("sessionDatePicker").value = fecha;
+      initSessionData();
+      renderPlayersMain();
+      closeHistoryModal();
+    }
   }
 
   function loadRecordForEditing(fecha) {
@@ -3831,8 +3889,8 @@
     }
     if (!ok) enqueueOfflineDeleteLog(d.equipo, d.fecha, d.kind, d.n);
 
-    if (document.getElementById("modalHistory").classList.contains("active")) renderHistoryList();
-    if (document.getElementById("modalMatchHistory").classList.contains("active")) renderMatchHistoryList();
+    if (document.getElementById("modalHistory").classList.contains("active") && !histPend.train) renderHistoryList();
+    if (document.getElementById("modalMatchHistory").classList.contains("active") && !histPend.match) renderMatchHistoryList();
     renderWeekCalendar();
     alert(ok
       ? "Registro borrado."
@@ -5388,6 +5446,7 @@
   async function openMatchHistoryModal() {
     matchHistoryLimit = HISTORY_PAGE;
     document.getElementById("matchHistoryTitle").innerText = `📜 Partidos ${historyTeamLabel()}`;
+    resetPendientes("match");
     document.getElementById("modalMatchHistory").classList.add("active");
 
     if (ghSettings.user && ghSettings.repo && navigator.onLine) {

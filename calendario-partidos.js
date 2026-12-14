@@ -668,9 +668,11 @@
     return { row, track, day: row.dataset.day, start, left: (start - minH * 60) / span * 100 };
   }
   function cancelLongPress() { clearTimeout(drag.timer); drag.timer = null; }
+  // Mover partidos guarda el calendario: solo quien puede editarlo
+  function puedeEditarCalendario() { return !window.nva || !window.nva.perfil || !window.nva.acceso || window.nva.acceso("calendario") === "escritura"; }
   function onDown(e) {
     const el = e.target.closest(".cp-tl-blk");
-    if (!el) return;
+    if (!el || !puedeEditarCalendario()) return;
     cancelLongPress();
     drag.el = el; drag.x0 = e.clientX; drag.y0 = e.clientY;
     const r = el.getBoundingClientRect(); drag.dx = tlGirada() ? e.clientY - r.top : e.clientX - r.left;
@@ -1173,7 +1175,15 @@
 
   async function fetchFromGitHub() {
     if (typeof ghSettings === "undefined" || !ghSettings.user || !ghSettings.repo || !navigator.onLine) return;
-    if (typeof offlineQueue !== "undefined" && offlineQueue.some(op => op.fileName === CP_FILE)) return;
+    if (window.nva && window.nva.listo) { try { await window.nva.listo; } catch (e) {} }
+    if (typeof offlineQueue !== "undefined" && offlineQueue.some(op => op.fileName === CP_FILE)) {
+      // Un cambio del calendario pendiente de subir no se pisa con el de la nube...
+      if (puedeEditarCalendario()) return;
+      // ...salvo que este usuario no pueda guardarlo: nunca se subiría y el
+      // calendario se quedaría congelado en este dispositivo para siempre
+      offlineQueue = offlineQueue.filter(op => op.fileName !== CP_FILE);
+      try { localStorage.setItem("NVA_OFFLINE_QUEUE", JSON.stringify(offlineQueue)); } catch (e) {}
+    }
     const headers = {};
     if (ghSettings.token) headers["Authorization"] = `token ${ghSettings.token}`;
     try {

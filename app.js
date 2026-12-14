@@ -3449,7 +3449,9 @@
         if (para) { ultimaPropuestaPara = para; return false; }
       }
       ultimoGuardadoSinPermiso = putRes.status === 403;
-      if (!putRes.ok) {
+      // Sin permiso, un archivo que no es un registro nunca se podrá subir:
+      // no se deja en la cola (si no, bloquearía para siempre su lectura)
+      if (!putRes.ok && !(putRes.status === 403 && !esRutaDeRegistro(fileName))) {
         enqueueOfflineOp(fileName, dataObject, commitMessage);
       }
       return putRes.ok;
@@ -3872,6 +3874,8 @@
         });
 
         if (putRes.status === 403 && esRutaDeRegistro(op.fileName) && await enviarPropuesta(op.fileName, op.dataObject)) continue;
+        // Sin permiso y no es un registro: no se subirá nunca, se quita de la cola
+        if (putRes.status === 403 && !esRutaDeRegistro(op.fileName)) { console.warn("Sin permiso para guardar", op.fileName, "- se quita de la cola"); continue; }
         if (!putRes.ok) remaining.push(op);
       } catch (e) {
         remaining.push(op);

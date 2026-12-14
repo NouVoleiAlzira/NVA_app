@@ -235,6 +235,30 @@ function partidosClub(equipos) {
 
 const ICS_CLUB = "todo-el-club.ics";
 
+// ---------- Cambios de los partidos ----------
+// Compara cada partido sin jugar con el publicado la vez anterior (mismo rival y
+// jornada). Si cambia la fecha, la hora o el pabellón se guarda
+// cambio = { antes: { fecha, hora, campo }, desde: día en que se vio }; se
+// conserva mientras siga distinto de como estaba y la página avisa durante 7 días.
+// Que se confirme una hora o un pabellón que faltaba no cuenta como cambio.
+function marcarCambiosPartidos(partidos, viejo, hoy) {
+  const antes = (viejo && viejo.partidos) || [];
+  const usados = new Set();
+  for (const p of partidos) {
+    if (p.res) continue;
+    const i = antes.findIndex((v, n) => !usados.has(n) && v.rival === p.rival && v.casa === p.casa && v.jornada === p.jornada);
+    if (i === -1) continue;
+    usados.add(i);
+    const v = antes[i];
+    const orig = (v.cambio && v.cambio.antes) || { fecha: v.fecha, hora: v.hora || "", campo: v.campo || "" };
+    const distinto = (a, b) => !!a && !!b && a !== b;
+    const ahoraDistinto = distinto(orig.fecha, p.fecha) || distinto(orig.hora, p.hora) || distinto(orig.campo, p.campo);
+    if (!ahoraDistinto) continue;
+    const otraVez = v.fecha !== p.fecha || (v.hora || "") !== p.hora || (v.campo || "") !== p.campo;
+    p.cambio = { antes: orig, desde: v.cambio && !otraVez ? v.cambio.desde : hoy };
+  }
+}
+
 // ---------- Principal ----------
 async function main() {
   const config = await leerJson("configuracion.json", {});
@@ -303,6 +327,7 @@ async function main() {
       });
     }
     partidos.sort((x, y) => (parseInt(x.jornada, 10) || 999) - (parseInt(y.jornada, 10) || 999) || (x.fecha + x.hora).localeCompare(y.fecha + y.hora));
+    marcarCambiosPartidos(partidos, anterior && (anterior.equipos || []).find(x => x.id === id), hoy);
 
     // Entrenamientos (lunes a viernes) y los anulados de las próximas semanas
     const entrenos = ((hz.trainings || {})[key] || [])

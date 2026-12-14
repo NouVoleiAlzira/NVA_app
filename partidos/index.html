@@ -139,6 +139,8 @@ tr.yo td:first-child{border-radius:10px 0 0 10px}tr.yo td:last-child{border-radi
 .dia .d{width:46px;flex:none;text-align:center;font-family:BC,"Arial Narrow",sans-serif;font-weight:800;font-size:1.05rem;line-height:1}
 .dia .d small{display:block;font-family:Barlow,sans-serif;font-weight:600;font-size:.72rem;color:var(--txt-2);margin-top:3px}
 .dia .h{font-weight:800}.dia .c{color:var(--txt-2);font-size:.85rem}
+.dia .info{flex:1;min-width:0}
+.dia .aviso-eq{flex:none;max-width:48%;margin-left:auto;text-align:center;justify-content:center}
 .dia.x{opacity:.8;background:repeating-linear-gradient(135deg,rgba(255,255,255,.05) 0 8px,transparent 8px 16px)}
 .dia.x .h{text-decoration:line-through}
 .eqn{font-weight:800;color:var(--balon);font-size:.85rem;margin-bottom:2px;text-transform:uppercase}
@@ -241,16 +243,17 @@ body.visor-abierto{overflow:hidden}
     return eq.partidos.filter(p => p.fecha >= h && !p.res && !p.anulado).sort((a, b) => (a.fecha + a.hora).localeCompare(b.fecha + b.hora))[0];
   }
   // ---------- Avisos de cambios (para que se vean en el selector de equipo) ----------
-  // Se avisa durante 7 días:
-  //  · Entreno: un entrenamiento cambiado (pista, hora o día) o anulado —salvo los festivos—
-  //    cuya fecha, la de antes o la nueva, cae entre hoy y dentro de 7 días.
+  //  · Entreno cambiado (pista, hora o día): desde que se cambia hasta que pasa el día del
+  //    cambio (la fecha de antes o la nueva, la que sea más tarde) (Vic, 2026-12-14).
+  //  · Entreno anulado —salvo los festivos— entre hoy y dentro de 7 días.
   //  · Partido: un partido sin jugar de los próximos 7 días anulado, o cuya fecha, hora o
   //    pabellón cambió en los últimos 7 días (lo detecta el generador al comparar con lo publicado).
   const DIAS_AVISO = 7;
   const enPlazo = f => !!f && f >= hoy() && f <= sumar(hoy(), DIAS_AVISO);
   const partidoCambiado = p => !p.res && p.cambio && p.cambio.desde >= sumar(hoy(), -DIAS_AVISO) && (p.fecha >= hoy() || p.cambio.antes.fecha >= hoy());
   function avisos(eq) {
-    const ent = (eq.cambios || []).filter(c => enPlazo(c.fecha) || enPlazo(c.de)).map(c => enPlazo(c.de) ? c.de : c.fecha)
+    const h = hoy();
+    const ent = (eq.cambios || []).filter(c => c.fecha >= h || c.de >= h).map(c => [c.de, c.fecha].filter(f => f >= h).sort()[0])
       .concat(Object.keys(eq.anulados || {}).filter(f => enPlazo(f) && eq.anulados[f] !== "Festivo" && eq.entrenos.some(t => t.dia === fecha(f).getDay()))).sort();
     const par = eq.partidos.some(p => (partidoCambiado(p) && (enPlazo(p.fecha) || enPlazo(p.cambio.antes.fecha))) || (p.anulado && !p.res && enPlazo(p.fecha)));
     return { entreno: ent[0] || "", partido: par };
@@ -403,10 +406,10 @@ body.visor-abierto{overflow:hidden}
     lista.sort((a, b) => (a.f + a.ini).localeCompare(b.f + b.ini));
     const filas = lista.map(t => {
       const a = (eq.anulados || {})[t.f], c = t.cambio;
-      const nota = t.movido ? `<span class="anul cambio">✏️ Cambiado al ${esc(corto(t.movido))}</span>`
-        : c ? `<span class="anul cambio">✏️ Cambiado${c.de !== t.f ? ` · antes ${esc(corto(c.de))}` : ""}</span>` : "";
+      const nota = t.movido ? `<span class="aviso-eq">⚠️ Cambiado al ${esc(corto(t.movido))}</span>`
+        : c ? `<span class="aviso-eq">⚠️ Cambiado${c.de !== t.f ? ` · antes ${esc(corto(c.de))}` : ""}</span>` : "";
       return `<div class="dia${a || t.movido ? " x" : ""}"><div class="d">${DIAS_C[fecha(t.f).getDay()].toUpperCase()}<small>${fecha(t.f).getDate()}/${fecha(t.f).getMonth() + 1}</small></div>
-        <div><div class="h">${esc(t.ini)} - ${esc(t.fin)}</div><div class="c">${esc(t.lugar)}</div>${a ? `<span class="anul">🚫 Anulado · ${motivo(a)}</span>` : nota}</div></div>`;
+        <div class="info"><div class="h">${esc(t.ini)} - ${esc(t.fin)}</div><div class="c">${esc(t.lugar)}</div>${a ? `<span class="anul">🚫 Anulado · ${motivo(a)}</span>` : ""}</div>${a ? "" : nota}</div>`;
     }).join("");
     const cual = semana === 0 ? "Esta semana" : semana === 1 ? "Próxima semana" : `Dentro de ${semana} semanas`;
     const nav = `<div class="sem-nav">

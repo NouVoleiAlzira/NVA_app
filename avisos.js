@@ -61,9 +61,8 @@
   // ¿Está registrado? Entrenamiento: existe el fichero. Partido: existe y tiene jugadores
   // (la carga automática de resultados crea ficheros de partido sin jugadores).
   // Si el equipo juega 2 partidos ese día, cada uno tiene su registro (…_2.json el 2.º);
-  // a los alevines (varios partidos seguidos) les vale un solo registro para todo el día.
+  // también en alevines (cada partido del día con su registro).
   function numPartido(it) {
-    if (window.cpIsAlevin && window.cpIsAlevin(it.team)) return 1;
     return window.nvaNumPartidoCalendario ? window.nvaNumPartidoCalendario(it.team, it.date, it.hora, it.rival || "") : 1;
   }
   async function registrado(g, it) {
@@ -448,7 +447,7 @@
   // Entrenamientos (según Horarios.json, con los modificados) o partidos (según el
   // calendario) de un equipo, desde el 1 de septiembre de la temporada hasta ayer,
   // que no tienen registro en este dispositivo (ya sincronizado al abrir el historial).
-  // Partidos: con jugadores/as; a los alevines les vale un registro para todo el día.
+  // Partidos: con jugadores/as, cada partido del día con su registro (1.º, 2.º, 3.º).
   // tipo: "train" | "match". Devuelve [{ date, hora, rival, n }] del más reciente al más antiguo.
   window.nvaPendientesEquipo = async function (team, tipo) {
     const hoy = new Date(); hoy.setHours(12, 0, 0, 0);
@@ -459,16 +458,12 @@
     if (tipo === "match") {
       const cp = window.cpGetData ? window.cpGetData() : null;
       const ms = ((cp && cp.teams && cp.teams[team]) || {}).matches || [];
-      const alevin = window.cpIsAlevin && window.cpIsAlevin(team);
-      const hechos = new Set();
       ms.filter(m => m.date && m.date >= fechas[0] && m.date < ymd(hoy) && !/DESCANSA/i.test(m.rival || "") && !anulP(team, m.date, m.rival || ""))
         .sort((a, b) => (a.date + (a.time || "")) < (b.date + (b.time || "")) ? -1 : 1)
         .forEach(m => {
           const hora = m.time && m.time !== "00:00" ? m.time : "";
-          const n = alevin ? 1 : (window.nvaNumPartidoCalendario ? window.nvaNumPartidoCalendario(team, m.date, hora || m.time, m.rival || "") : 1);
+          const n = window.nvaNumPartidoCalendario ? window.nvaNumPartidoCalendario(team, m.date, hora || m.time, m.rival || "") : 1;
           if (window.nvaPartidoRegistrado && window.nvaPartidoRegistrado(team, m.date, n)) return;
-          if (alevin && hechos.has(m.date)) { out.find(x => x.date === m.date).rival += " · " + (m.rival || ""); return; }   // un solo registro el día
-          hechos.add(m.date);
           out.push({ date: m.date, hora, rival: m.rival || "", n });
         });
     } else {

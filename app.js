@@ -4410,18 +4410,16 @@
               ms.find(x => x.date === fecha && (x.rival || "") === (rival || ""));
     return m ? L.numPartidoDia(ms, m) : 1;
   };
-  // ¿Está hecho el registro (con jugadores/as) de ese partido? Los alevines juegan varios
-  // partidos seguidos un mismo día y un solo registro vale para todo el día.
+  // ¿Está hecho el registro (con jugadores/as) de ese partido? Cada partido del día tiene
+  // su propio registro (1.º, 2.º, 3.º), también en alevines.
   window.nvaPartidoPendiente = function (equipo, fecha, n) {
-    const alevin = window.cpIsAlevin ? window.cpIsAlevin(equipo) : /ALEV/i.test(equipo);
-    return allMatchLogs.some(l => l && l.pendienteAceptar && l.equipo === equipo && l.fecha === fecha && (alevin || matchNum(l) === matchNum({ partido: n })));
+    return allMatchLogs.some(l => l && l.pendienteAceptar && l.equipo === equipo && l.fecha === fecha && matchNum(l) === matchNum({ partido: n }));
   };
   // Quién hizo el registro del partido: { id, nombre } o null si no consta
   // (registros anteriores a que se guardase). Mismas reglas que nvaPartidoRegistrado.
   window.nvaPartidoHechoPor = function (equipo, fecha, n, conPendientes) {
-    const alevin = window.cpIsAlevin ? window.cpIsAlevin(equipo) : /ALEV/i.test(equipo);
     const l = allMatchLogs.find(l => l && (conPendientes || !l.pendienteAceptar) && l.equipo === equipo && l.fecha === fecha && Array.isArray(l.jugadores) && l.jugadores.length > 0 &&
-      (alevin || matchNum(l) === matchNum({ partido: n })));
+      matchNum(l) === matchNum({ partido: n }));
     if (!l) return null;
     if (l.hechoPor && (l.hechoPor.id || l.hechoPor.nombre)) return l.hechoPor;
     return l.registradoPor ? { id: "", nombre: l.registradoPor } : null;
@@ -4430,8 +4428,7 @@
     logs = logs || allMatchLogs;
     // Un registro pendiente de que lo acepte el entrenador del equipo no cuenta
     const conJug = l => l && !l.pendienteAceptar && l.equipo === equipo && l.fecha === fecha && Array.isArray(l.jugadores) && l.jugadores.length > 0;
-    const alevin = window.cpIsAlevin ? window.cpIsAlevin(equipo) : /ALEV/i.test(equipo);
-    return logs.some(l => conJug(l) && (alevin || matchNum(l) === matchNum({ partido: n })));
+    return logs.some(l => conJug(l) && matchNum(l) === matchNum({ partido: n }));
   };
 
   let matchData = [];

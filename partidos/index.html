@@ -51,6 +51,14 @@ main{padding:14px 16px 40px;max-width:560px;margin:0 auto}
 .opc.on{background:rgba(245,197,24,.1)}
 .opc.club{border-bottom:1px solid var(--borde);border-radius:12px 12px 0 0;margin-bottom:4px}
 .opc .cat{color:var(--txt-2);font-weight:600}
+.opc .nomb{display:flex;flex-direction:column;align-items:flex-start;gap:4px;min-width:0}
+.aviso-eq{display:inline-flex;align-items:center;gap:5px;padding:2px 9px;border-radius:999px;background:#FF5900;color:#fff;font-weight:800;font-size:.78rem;letter-spacing:.01em;line-height:1.5;box-shadow:0 0 0 0 rgba(255,89,0,.6);animation:latido 2s ease-out infinite}
+.sel-btn .aviso-eq{margin-top:4px;font-size:.74rem;animation:none}
+.sel-btn .punto{width:10px;height:10px;border-radius:50%;background:#FF5900;flex:none;box-shadow:0 0 0 3px rgba(255,89,0,.3)}
+.tab.cambio{color:#fff;background:rgba(229,40,55,.28);box-shadow:inset 0 0 0 2px #E52837}
+.tab.cambio.on{background:linear-gradient(135deg,#F04A5D,#B3122A);box-shadow:inset 0 1px 0 rgba(255,255,255,.25)}
+@keyframes latido{0%{box-shadow:0 0 0 0 rgba(255,89,0,.55)}70%{box-shadow:0 0 0 8px rgba(255,89,0,0)}100%{box-shadow:0 0 0 0 rgba(255,89,0,0)}}
+@media (prefers-reduced-motion:reduce){.aviso-eq{animation:none}}
 .eq-tit{font-family:BC,"Arial Narrow",sans-serif;font-style:italic;font-weight:800;font-size:1.15rem;color:var(--balon);margin:18px 2px 8px;text-transform:uppercase}
 .eq-tit:first-child{margin-top:0}
 .sel-btn:focus-visible,.opc:focus-visible,.tab:focus-visible,.btn:focus-visible{outline:none;box-shadow:0 0 0 3px rgba(245,197,24,.45)}
@@ -97,6 +105,7 @@ button.p{cursor:pointer}
 .pill.pe{background:rgba(229,72,77,.22);border-color:rgba(255,154,165,.55)}
 .pill.n{background:rgba(255,255,255,.08);border-color:var(--borde);color:var(--txt-2)}
 .sets{color:var(--txt-2);font-size:.8rem;text-align:center;margin-top:4px}
+.anul.movido{border-color:rgba(255,140,70,.7);background:rgba(255,89,0,.16);color:#ffb487}
 .anul.cambio{border-color:rgba(120,190,255,.55);background:rgba(120,190,255,.12);color:#9fd0ff}
 .anul{display:inline-block;margin-top:8px;padding:3px 10px;border-radius:999px;border:1px solid rgba(255,216,102,.5);background:rgba(255,216,102,.1);color:var(--aviso);font-weight:700;font-size:.82rem}
 .liga{color:var(--txt-2);font-weight:600;font-size:.85rem;margin:-4px 0 8px}
@@ -225,11 +234,40 @@ body.visor-abierto{overflow:hidden}
       <div class="l1"><b>${conEquipo ? esc(corto(p.fecha)) : p.jornada ? "Jornada " + esc(p.jornada) : esc(corto(p.fecha))}</b>${conEquipo ? "" : esc(corto(p.fecha)) + " · "}${p.hora ? esc(p.hora) : "hora por confirmar"} · ${esc(lugar)}</div>
       <div class="l2"><span class="${p.casa ? "nva" : ""}">${esc(p.local)}</span>${pastilla(p)}<span class="${p.casa ? "" : "nva"}">${esc(p.visitante)}</span></div>
       ${p.sets && p.sets.length ? `<div class="sets">${p.sets.map(esc).join(" · ")}</div>` : ""}
-      ${p.anulado ? `<span class="anul">🚫 Anulado · ${motivo(p.anulado)}</span>` : ""}`;
+      ${p.anulado ? `<span class="anul">🚫 Anulado · ${motivo(p.anulado)}</span>` : notaCambio(p)}`;
   }
   function proximo(eq) {
     const h = hoy();
     return eq.partidos.filter(p => p.fecha >= h && !p.res && !p.anulado).sort((a, b) => (a.fecha + a.hora).localeCompare(b.fecha + b.hora))[0];
+  }
+  // ---------- Avisos de cambios (para que se vean en el selector de equipo) ----------
+  // Se avisa durante 7 días:
+  //  · Entreno: un entrenamiento cambiado (pista, hora o día) o anulado —salvo los festivos—
+  //    cuya fecha, la de antes o la nueva, cae entre hoy y dentro de 7 días.
+  //  · Partido: un partido sin jugar de los próximos 7 días anulado, o cuya fecha, hora o
+  //    pabellón cambió en los últimos 7 días (lo detecta el generador al comparar con lo publicado).
+  const DIAS_AVISO = 7;
+  const enPlazo = f => !!f && f >= hoy() && f <= sumar(hoy(), DIAS_AVISO);
+  const partidoCambiado = p => !p.res && p.cambio && p.cambio.desde >= sumar(hoy(), -DIAS_AVISO) && (p.fecha >= hoy() || p.cambio.antes.fecha >= hoy());
+  function avisos(eq) {
+    const ent = (eq.cambios || []).filter(c => enPlazo(c.fecha) || enPlazo(c.de)).map(c => enPlazo(c.de) ? c.de : c.fecha)
+      .concat(Object.keys(eq.anulados || {}).filter(f => enPlazo(f) && eq.anulados[f] !== "Festivo" && eq.entrenos.some(t => t.dia === fecha(f).getDay()))).sort();
+    const par = eq.partidos.some(p => (partidoCambiado(p) && (enPlazo(p.fecha) || enPlazo(p.cambio.antes.fecha))) || (p.anulado && !p.res && enPlazo(p.fecha)));
+    return { entreno: ent[0] || "", partido: par };
+  }
+  function avisoHtml(eq) {
+    const a = avisos(eq);
+    if (!a.entreno && !a.partido) return "";
+    const t = a.entreno && a.partido ? "Cambios en entreno y partido" : a.entreno ? "Cambio en el entreno" : "Cambio en el partido";
+    return `<span class="aviso-eq">⚠️ ${t}</span>`;
+  }
+  function notaCambio(p) {
+    if (!partidoCambiado(p)) return "";
+    const a = p.cambio.antes, q = [];
+    if (a.fecha && a.fecha !== p.fecha) q.push(corto(a.fecha));
+    if (a.hora && a.hora !== p.hora) q.push(a.hora);
+    if (a.campo && a.campo !== p.campo) q.push(a.campo);
+    return `<span class="anul movido">🔄 Cambiado${q.length ? " · antes " + esc(q.join(" · ")) : ""}</span>`;
   }
   const NOTA = `<p class="nota">*Nota: aquí se muestra la previsión inicial de los partidos, todos ellos son susceptibles de modificación hasta el lunes noche de la misma semana.</p>`;
   function escudoHtml(src) { return src ? `<img class="esc" src="${esc(src)}" alt="" loading="lazy">` : `<div class="sin">🏐</div>`; }
@@ -249,7 +287,7 @@ body.visor-abierto{overflow:hidden}
         <div class="eq">${escudoHtml(v.esc)}${esc(v.nombre)}</div>
       </div>
       ${p.campo ? `<a class="lugar" href="${mapa(p.campo)}" target="_blank" rel="noopener">📍 ${esc(lugar)}</a>` : `<div class="lugar">📍 ${esc(lugar)}</div>`}
-      ${p.anulado ? `<div style="text-align:center"><span class="anul">🚫 Anulado · ${motivo(p.anulado)}</span></div>` : ""}
+      ${p.anulado ? `<div style="text-align:center"><span class="anul">🚫 Anulado · ${motivo(p.anulado)}</span></div>` : notaCambio(p) ? `<div style="text-align:center">${notaCambio(p)}</div>` : ""}
       <div class="btns">
         <button type="button" class="btn b-azul" data-accion="calendario" data-id="${esc(eq.id)}">📅 A mi calendario</button>
         <button type="button" class="btn b-wa" data-accion="compartir" data-id="${esc(eq.id)}">Compartir</button>
@@ -449,13 +487,17 @@ body.visor-abierto{overflow:hidden}
   function pintarSelector() {
     const eqs = elegidos();
     const txt = !eqs.length ? "⭐ Todo el club" : `${eqs[0].nombre} · ${eqs[0].categoria}`;
+    const conAviso = datos.equipos.filter(e => avisoHtml(e)).length;
+    // Cerrado: el aviso del equipo elegido; con «Todo el club», cuántos equipos tienen cambios
+    const avisoSel = eqs.length ? avisoHtml(eqs[0]) : conAviso ? `<span class="aviso-eq">⚠️ ${conAviso === 1 ? "1 equipo con cambios" : conAviso + " equipos con cambios"}</span>` : "";
+    const otros = eqs.length && !avisoSel && conAviso;
     document.getElementById("selector").innerHTML = `
-      <button type="button" class="sel-btn" aria-haspopup="true" aria-expanded="${abierto}" data-accion="abrir">
-        <span class="txt"><small>Equipo</small>${esc(txt)}</span><span class="flecha" aria-hidden="true">▼</span></button>
+      <button type="button" class="sel-btn" aria-haspopup="true" aria-expanded="${abierto}" data-accion="abrir"${otros ? ` title="Hay cambios en otros equipos"` : ""}>
+        <span class="txt"><small>Equipo</small>${esc(txt)}${avisoSel ? `<br>${avisoSel}` : ""}</span>${otros ? `<span class="punto" aria-label="Hay cambios en otros equipos"></span>` : ""}<span class="flecha" aria-hidden="true">▼</span></button>
       <div class="sel-panel" ${abierto ? "" : "hidden"} role="radiogroup" aria-label="Elige un equipo">
         <button type="button" class="opc club${eqs.length ? "" : " on"}" role="radio" aria-checked="${!eqs.length}" data-accion="club"><span class="caja"></span>⭐ Todo el club</button>
         ${datos.equipos.map(e => { const on = sel.indexOf(e.id) !== -1;
-          return `<button type="button" class="opc${on ? " on" : ""}" role="radio" aria-checked="${on}" data-accion="equipo" data-id="${esc(e.id)}"><span class="caja"></span><span>${esc(e.nombre)} <span class="cat">· ${esc(e.categoria)}</span></span></button>`; }).join("")}
+          return `<button type="button" class="opc${on ? " on" : ""}" role="radio" aria-checked="${on}" data-accion="equipo" data-id="${esc(e.id)}"><span class="caja"></span><span class="nomb"><span>${esc(e.nombre)} <span class="cat">· ${esc(e.categoria)}</span></span>${avisoHtml(e)}</span></button>`; }).join("")}
       </div>`;
   }
   function pintar() {
@@ -464,8 +506,9 @@ body.visor-abierto{overflow:hidden}
     const v = document.getElementById("vista");
     if (!eqs.length) { v.innerHTML = vistaClub(); return; }
     const vista = tab === "clasif" ? vistaClasificacion : tab === "cuadrante" ? vistaCuadrante : tab === "entrenos" ? vistaEntrenos : vistaPartidos;
+    const av = eqs.map(avisos), rojo = k => (k === "partidos" && av.some(a => a.partido)) || (k === "entrenos" && av.some(a => a.entreno));
     v.innerHTML = `<div class="tabs" role="tablist">
-        ${[["partidos", "Partidos"], ["clasif", "Clasificación"], ["cuadrante", "Cuadrante"], ["entrenos", "Entrenos"]].map(([k, t]) => `<button type="button" role="tab" class="tab${tab === k ? " on" : ""}" aria-selected="${tab === k}" data-tab="${k}">${t}</button>`).join("")}
+        ${[["partidos", "Partidos"], ["clasif", "Clasificación"], ["cuadrante", "Cuadrante"], ["entrenos", "Entrenos"]].map(([k, t]) => `<button type="button" role="tab" class="tab${tab === k ? " on" : ""}${rojo(k) ? " cambio" : ""}" aria-selected="${tab === k}" data-tab="${k}"${rojo(k) ? ` title="Hay cambios"` : ""}>${rojo(k) ? "⚠️ " : ""}${t}</button>`).join("")}
       </div>` + (tab === "partidos" ? NOTA : "") + eqs.map(eq => (eqs.length > 1 ? `<div class="eq-tit">${esc(eq.nombre)} · ${esc(eq.categoria)}</div>` : "") + vista(eq)).join("");
     ajustarNombres();
   }
@@ -496,7 +539,15 @@ body.visor-abierto{overflow:hidden}
     const a = b.dataset.accion;
     if (a === "abrir") { abierto = !abierto; pintarSelector(); return; }
     if (a === "club") { abierto = false; tab = "partidos"; elegir([]); return; }
-    if (a === "equipo") { abierto = false; tab = "partidos"; semana = 0; elegir([b.dataset.id]); return; }
+    if (a === "equipo") {
+      abierto = false; tab = "partidos"; semana = 0;
+      const av = eq ? avisos(eq) : {};
+      if (av.entreno && !av.partido) {   // solo cambia el entreno: se abre «Entrenos» en la semana del cambio
+        tab = "entrenos";
+        semana = Math.max(0, Math.min(MAX_SEMANAS, Math.floor(Math.round((fecha(av.entreno) - fecha(lunesSemana())) / 864e5) / 7)));
+      }
+      elegir([b.dataset.id]); return;
+    }
     if (a === "sub") {
       const id = b.dataset.sub, cuerpo = b.nextElementSibling;
       subs[id] = !subs[id]; guardar(SUBS, JSON.stringify(subs));

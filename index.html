@@ -657,6 +657,7 @@
     <div class="modal-box">
       <div class="modal-header">
         <div class="modal-title" id="historyTitle">📜 Entrenamientos</div>
+        <button type="button" class="btn-hist-pend" id="btnPend_train" onclick="togglePendientes('train')" title="Ver los que no se han registrado">⏳ Pendiente</button>
         <button class="btn-close-modal" onclick="closeHistoryModal()">✕</button>
       </div>
       <div id="historyListContainer" style="overflow-y:auto; flex:1;"></div>
@@ -667,6 +668,7 @@
     <div class="modal-box">
       <div class="modal-header">
         <div class="modal-title" id="matchHistoryTitle">📜 Partidos</div>
+        <button type="button" class="btn-hist-pend" id="btnPend_match" onclick="togglePendientes('match')" title="Ver los que no se han registrado">⏳ Pendiente</button>
         <button class="btn-close-modal" onclick="closeMatchHistoryModal()">✕</button>
       </div>
       <div id="matchHistoryListContainer" style="overflow-y:auto; flex:1;"></div>

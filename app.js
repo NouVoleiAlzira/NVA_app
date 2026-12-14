@@ -2935,6 +2935,7 @@
   async function openHistoryModal() {
     historyLimit = HISTORY_PAGE;
     document.getElementById("historyTitle").innerText = `📜 Entrenamientos ${historyTeamLabel()}`;
+    resetPendientes("train");
     document.getElementById("modalHistory").classList.add("active");
 
     // Refresca los registros desde GitHub antes de listarlos, para que el
@@ -2984,6 +2985,63 @@
     });
     historyMoreButton(container, historyLimit, teamLogs.length, () => { historyLimit += HISTORY_PAGE; renderHistoryList(); });
     fillLogDatesFromCommits(teamLogs.slice(0, historyLimit), 'train');
+  }
+
+  // --- «Pendiente»: entrenamientos/partidos sin registrar del equipo (avisos.js calcula la lista) ---
+  window.nvaEntrenoRegistrado = (equipo, fecha) => allTrainingLogs.some(l => l && l.equipo === equipo && l.fecha === fecha);
+  const histPend = { train: false, match: false };
+  function setPendBtn(kind) {
+    const b = document.getElementById("btnPend_" + kind);
+    if (b) { b.textContent = histPend[kind] ? "📜 Registrados" : "⏳ Pendiente"; b.classList.toggle("activo", histPend[kind]); }
+  }
+  function resetPendientes(kind) { histPend[kind] = false; setPendBtn(kind); }
+  async function togglePendientes(kind) {
+    histPend[kind] = !histPend[kind];
+    setPendBtn(kind);
+    if (!histPend[kind]) { if (kind === "match") renderMatchHistoryList(); else renderHistoryList(); return; }
+    const container = document.getElementById(kind === "match" ? "matchHistoryListContainer" : "historyListContainer");
+    container.innerHTML = `<p style="text-align:center; font-size:0.85rem; color:#64748b; padding:20px;">Buscando lo que falta por registrar...</p>`;
+    let items = [];
+    try { items = window.nvaPendientesEquipo ? await window.nvaPendientesEquipo(currentTeam, kind) : []; } catch (e) { console.error(e); }
+    if (!histPend[kind]) return;
+    const que = kind === "match" ? "partidos" : "entrenamientos";
+    if (!items.length) {
+      container.innerHTML = `<p style="text-align:center; font-size:0.85rem; color:#64748b; padding:20px;">✅ No hay ${que} sin registrar esta temporada.</p>`;
+      return;
+    }
+    const fecha = window.nvaFechaLarga || (f => f);
+    container.innerHTML = `<p class="hist-pend-info">${items.length} ${que} sin registrar (desde el 1 de septiembre hasta ayer).</p>`;
+    items.forEach(it => {
+      const card = document.createElement("div");
+      card.className = "history-card hist-pend-card";
+      card.innerHTML = `
+        <div>
+          <div style="font-weight:700; font-size:0.85rem; color:var(--azul-dark);">📅 ${escapeHtml(fecha(it.date))}${it.hora ? ` · ${escapeHtml(it.hora)}` : ""}</div>
+          ${it.rival ? `<div style="font-size:0.75rem; margin-top:2px;">${escapeHtml(it.rival)}</div>` : ""}
+        </div>
+        <div class="history-actions">
+          <button class="btn-edit-history" onclick="registrarPendiente(${jsArg(kind)}, ${jsArg(it.date)}, ${it.n || 1})">📝 Registrar</button>
+        </div>`;
+      container.appendChild(card);
+    });
+  }
+  function registrarPendiente(kind, fecha, n) {
+    if (kind === "match") {
+      document.getElementById("matchDatePicker").value = fecha;
+      setCurrentMatchNum(n);
+      matchEditing = null;
+      initMatchData();
+      matchCommentBoxOpen = {};
+      loadMatchScoreForDate();
+      renderMatchScoreboard();
+      renderMatchPlayers();
+      closeMatchHistoryModal();
+    } else {
+      document.getElementById("sessionDatePicker").value = fecha;
+      initSessionData();
+      renderPlayersMain();
+      closeHistoryModal();
+    }
   }
 
   function loadRecordForEditing(fecha) {
@@ -3449,7 +3507,9 @@
         if (para) { ultimaPropuestaPara = para; return false; }
       }
       ultimoGuardadoSinPermiso = putRes.status === 403;
-      if (!putRes.ok) {
+      // Sin permiso, un archivo que no es un registro nunca se podrá subir:
+      // no se deja en la cola (si no, bloquearía para siempre su lectura)
+      if (!putRes.ok && !(putRes.status === 403 && !esRutaDeRegistro(fileName))) {
         enqueueOfflineOp(fileName, dataObject, commitMessage);
       }
       return putRes.ok;
@@ -3829,8 +3889,8 @@
     }
     if (!ok) enqueueOfflineDeleteLog(d.equipo, d.fecha, d.kind, d.n);
 
-    if (document.getElementById("modalHistory").classList.contains("active")) renderHistoryList();
-    if (document.getElementById("modalMatchHistory").classList.contains("active")) renderMatchHistoryList();
+    if (document.getElementById("modalHistory").classList.contains("active") && !histPend.train) renderHistoryList();
+    if (document.getElementById("modalMatchHistory").classList.contains("active") && !histPend.match) renderMatchHistoryList();
     renderWeekCalendar();
     alert(ok
       ? "Registro borrado."
@@ -3872,6 +3932,8 @@
         });
 
         if (putRes.status === 403 && esRutaDeRegistro(op.fileName) && await enviarPropuesta(op.fileName, op.dataObject)) continue;
+        // Sin permiso y no es un registro: no se subirá nunca, se quita de la cola
+        if (putRes.status === 403 && !esRutaDeRegistro(op.fileName)) { console.warn("Sin permiso para guardar", op.fileName, "- se quita de la cola"); continue; }
         if (!putRes.ok) remaining.push(op);
       } catch (e) {
         remaining.push(op);
@@ -4348,18 +4410,16 @@
               ms.find(x => x.date === fecha && (x.rival || "") === (rival || ""));
     return m ? L.numPartidoDia(ms, m) : 1;
   };
-  // ¿Está hecho el registro (con jugadores/as) de ese partido? Los alevines juegan varios
-  // partidos seguidos un mismo día y un solo registro vale para todo el día.
+  // ¿Está hecho el registro (con jugadores/as) de ese partido? Cada partido del día tiene
+  // su propio registro (1.º, 2.º, 3.º), también en alevines.
   window.nvaPartidoPendiente = function (equipo, fecha, n) {
-    const alevin = window.cpIsAlevin ? window.cpIsAlevin(equipo) : /ALEV/i.test(equipo);
-    return allMatchLogs.some(l => l && l.pendienteAceptar && l.equipo === equipo && l.fecha === fecha && (alevin || matchNum(l) === matchNum({ partido: n })));
+    return allMatchLogs.some(l => l && l.pendienteAceptar && l.equipo === equipo && l.fecha === fecha && matchNum(l) === matchNum({ partido: n }));
   };
   // Quién hizo el registro del partido: { id, nombre } o null si no consta
   // (registros anteriores a que se guardase). Mismas reglas que nvaPartidoRegistrado.
   window.nvaPartidoHechoPor = function (equipo, fecha, n, conPendientes) {
-    const alevin = window.cpIsAlevin ? window.cpIsAlevin(equipo) : /ALEV/i.test(equipo);
     const l = allMatchLogs.find(l => l && (conPendientes || !l.pendienteAceptar) && l.equipo === equipo && l.fecha === fecha && Array.isArray(l.jugadores) && l.jugadores.length > 0 &&
-      (alevin || matchNum(l) === matchNum({ partido: n })));
+      matchNum(l) === matchNum({ partido: n }));
     if (!l) return null;
     if (l.hechoPor && (l.hechoPor.id || l.hechoPor.nombre)) return l.hechoPor;
     return l.registradoPor ? { id: "", nombre: l.registradoPor } : null;
@@ -4368,8 +4428,7 @@
     logs = logs || allMatchLogs;
     // Un registro pendiente de que lo acepte el entrenador del equipo no cuenta
     const conJug = l => l && !l.pendienteAceptar && l.equipo === equipo && l.fecha === fecha && Array.isArray(l.jugadores) && l.jugadores.length > 0;
-    const alevin = window.cpIsAlevin ? window.cpIsAlevin(equipo) : /ALEV/i.test(equipo);
-    return logs.some(l => conJug(l) && (alevin || matchNum(l) === matchNum({ partido: n })));
+    return logs.some(l => conJug(l) && matchNum(l) === matchNum({ partido: n }));
   };
 
   let matchData = [];
@@ -5384,6 +5443,7 @@
   async function openMatchHistoryModal() {
     matchHistoryLimit = HISTORY_PAGE;
     document.getElementById("matchHistoryTitle").innerText = `📜 Partidos ${historyTeamLabel()}`;
+    resetPendientes("match");
     document.getElementById("modalMatchHistory").classList.add("active");
 
     if (ghSettings.user && ghSettings.repo && navigator.onLine) {

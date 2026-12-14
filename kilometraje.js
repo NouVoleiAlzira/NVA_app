@@ -353,6 +353,9 @@
       .km-top select, .km-top input, .km-row select, .km-row input[type=text] { background: var(--noche); color: var(--tiza); border: 1px solid var(--linea); border-radius: 8px; padding: 5px 6px; font: inherit; font-size: 0.8rem; }
       .km-top select { flex: 1; min-width: 0; }
       .km-fechas .km-coach { flex: 0 1 30%; }
+      .km-botones { flex-wrap: nowrap; }
+      .km-botones .cp-modal-btn { flex: 1 1 auto; min-width: 0; padding: 5px 6px; font-size: clamp(0.58rem, 2.7vw, 0.72rem); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+      .km-chips:empty { display: none; }
       .km-rango { flex: 1 1 60%; display: flex; align-items: center; gap: 4px; min-width: 0; }
       .km-rango input { flex: 1; min-width: 0; font-size: 0.85rem; }
       .km-rango span { font-size: 0.75rem; color: var(--niebla); }
@@ -516,7 +519,8 @@
     o.innerHTML = `<div class="cp-modal-box km-box">
       <div class="cp-modal-title">🚗 Reporte Kilometraje</div>
       <div class="km-top km-fechas"><select class="km-coach" title="Entrenador"${yoKm ? " disabled" : ""}>${optsCoach(primero)}</select><span class="km-rango"><input type="date" class="km-desde" value="${st.desde}" title="Desde"><span>al</span><input type="date" class="km-hasta" value="${st.hasta}" title="Hasta"></span></div>
-      <div class="km-top"><button type="button" class="cp-modal-btn km-otro" style="flex:none;font-size:0.72rem;padding:5px 8px;">➕ Partidos de otro entrenador</button><button type="button" class="cp-modal-btn km-evento" style="flex:none;font-size:0.72rem;padding:5px 8px;">➕ Otro evento</button><span class="km-chips"></span><button type="button" class="cp-modal-btn km-cargar" style="flex:none;margin-left:auto;font-size:0.72rem;padding:5px 8px;" title="Carga el último reporte guardado de este entrenador">📂 Cargar guardado</button></div>
+      <div class="km-top km-botones"><button type="button" class="cp-modal-btn km-otro" title="Añadir partidos de otro entrenador">➕ Otro entrenador</button><button type="button" class="cp-modal-btn km-evento" title="Añadir otro evento">➕ Otro evento</button><button type="button" class="cp-modal-btn km-cargar" title="Carga el último reporte guardado de este entrenador">📂 Cargar guardado</button></div>
+      <div class="km-top km-chips"></div>
       <div class="km-list"></div>
       <div class="km-total"><span>TOTAL <small class="km-num" style="font-size:0.8rem;color:var(--niebla)"></small></span><b class="km-sum"></b></div>
       <div style="display:flex;justify-content:space-between;align-items:center;gap:8px">

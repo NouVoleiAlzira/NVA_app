@@ -61,9 +61,8 @@
   // ¿Está registrado? Entrenamiento: existe el fichero. Partido: existe y tiene jugadores
   // (la carga automática de resultados crea ficheros de partido sin jugadores).
   // Si el equipo juega 2 partidos ese día, cada uno tiene su registro (…_2.json el 2.º);
-  // a los alevines (varios partidos seguidos) les vale un solo registro para todo el día.
+  // también en alevines (cada partido del día con su registro).
   function numPartido(it) {
-    if (window.cpIsAlevin && window.cpIsAlevin(it.team)) return 1;
     return window.nvaNumPartidoCalendario ? window.nvaNumPartidoCalendario(it.team, it.date, it.hora, it.rival || "") : 1;
   }
   async function registrado(g, it) {
@@ -444,4 +443,43 @@
   }
   window.closeAvisoEntrenador = function () { document.getElementById("modalAvisoEntrenador").classList.remove("active"); };
   window.addEventListener("load", () => setTimeout(comprobarAlAbrir, 2500));
+  // ---------- «Pendiente» en el historial de entrenamientos/partidos ----------
+  // Entrenamientos (según Horarios.json, con los modificados) o partidos (según el
+  // calendario) de un equipo, desde el 1 de septiembre de la temporada hasta ayer,
+  // que no tienen registro en este dispositivo (ya sincronizado al abrir el historial).
+  // Partidos: con jugadores/as, cada partido del día con su registro (1.º, 2.º, 3.º).
+  // tipo: "train" | "match". Devuelve [{ date, hora, rival, n }] del más reciente al más antiguo.
+  window.nvaPendientesEquipo = async function (team, tipo) {
+    const hoy = new Date(); hoy.setHours(12, 0, 0, 0);
+    const ini = new Date(hoy.getMonth() >= 7 ? hoy.getFullYear() : hoy.getFullYear() - 1, 8, 1, 12);
+    const fechas = [];
+    for (const d = new Date(ini); d < hoy; d.setDate(d.getDate() + 1)) fechas.push(ymd(d));
+    const out = [];
+    if (tipo === "match") {
+      const cp = window.cpGetData ? window.cpGetData() : null;
+      const ms = ((cp && cp.teams && cp.teams[team]) || {}).matches || [];
+      ms.filter(m => m.date && m.date >= fechas[0] && m.date < ymd(hoy) && !/DESCANSA/i.test(m.rival || "") && !anulP(team, m.date, m.rival || ""))
+        .sort((a, b) => (a.date + (a.time || "")) < (b.date + (b.time || "")) ? -1 : 1)
+        .forEach(m => {
+          const hora = m.time && m.time !== "00:00" ? m.time : "";
+          const n = window.nvaNumPartidoCalendario ? window.nvaNumPartidoCalendario(team, m.date, hora || m.time, m.rival || "") : 1;
+          if (window.nvaPartidoRegistrado && window.nvaPartidoRegistrado(team, m.date, n)) return;
+          out.push({ date: m.date, hora, rival: m.rival || "", n });
+        });
+    } else {
+      const g = gh();
+      let hz = {};
+      try { if (g && g.user && g.repo) hz = ((await leer(g, "Horarios.json")).data || {}).trainings || {}; } catch (e) {}
+      fechas.forEach(f => {
+        const dow = (new Date(f + "T12:00:00").getDay() + 6) % 7 + 1;
+        const tr = window.nvaEntrenosDelDia ? window.nvaEntrenosDelDia(team, f, hz[team])
+          : (hz[team] || []).filter(t => Number(t.day) === dow).sort((a, b) => a.start < b.start ? -1 : 1);
+        if (!tr.length || anulE(team, f)) return;
+        if (window.nvaEntrenoRegistrado && window.nvaEntrenoRegistrado(team, f)) return;
+        out.push({ date: f, hora: tr[0].start || "", rival: "", n: 1 });
+      });
+    }
+    return out.reverse();
+  };
+  window.nvaFechaLarga = fmt;
 })();

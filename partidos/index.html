@@ -154,7 +154,8 @@ footer a{color:#9CBBFF}
 .visor-barra{display:flex;align-items:center;gap:8px;padding:calc(10px + env(safe-area-inset-top)) 12px 10px;border-bottom:1px solid var(--borde)}
 .visor-barra h2{flex:1;min-width:0;margin:0;font-family:BC,"Arial Narrow",sans-serif;font-style:italic;font-weight:800;font-size:1.3rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .visor-b{flex:none;height:42px;min-width:42px;padding:0 12px;border-radius:12px;border:1px solid var(--borde);background:rgba(233,238,250,.08);font-weight:700;font-size:.9rem;display:grid;place-items:center;text-decoration:none;cursor:pointer}
-.visor-sig{padding:0 16px;background:linear-gradient(135deg,#3B67EC,#1B3A8C);border-color:rgba(156,187,255,.55);color:#fff;font-size:.95rem}
+.visor-nav{width:46px;padding:0;background:linear-gradient(135deg,#3B67EC,#1B3A8C);border-color:rgba(156,187,255,.55);color:#fff;font-size:1.5rem;font-weight:800;line-height:1}
+.visor-nav:disabled{background:rgba(233,238,250,.06);border-color:var(--borde);color:rgba(233,238,250,.3);cursor:default}
 .visor-cuerpo{flex:1;overflow:auto;-webkit-overflow-scrolling:touch;padding:12px 12px calc(16px + env(safe-area-inset-bottom));text-align:center}
 .visor-cuerpo img,.visor-cuerpo canvas{display:block;max-width:100%;height:auto;margin:0 auto 10px;border-radius:8px;background:#fff;cursor:zoom-in}
 .visor-cuerpo.zoom img,.visor-cuerpo.zoom canvas{max-width:none;width:200%;cursor:zoom-out}
@@ -176,7 +177,8 @@ body.visor-abierto{overflow:hidden}
 <div class="visor" id="visor" role="dialog" aria-modal="true" aria-labelledby="visorTit" hidden>
   <div class="visor-barra">
     <h2 id="visorTit"></h2>
-    <button type="button" class="visor-b visor-sig" id="visorSig" aria-label="Siguiente">Siguiente ›</button>
+    <button type="button" class="visor-b visor-nav" id="visorAnt" aria-label="Anterior">‹</button>
+    <button type="button" class="visor-b visor-nav" id="visorSig" aria-label="Siguiente">›</button>
     <button type="button" class="visor-b" id="visorCerrar" aria-label="Cerrar">✕</button>
   </div>
   <div class="visor-cuerpo" id="visorCuerpo"></div>
@@ -585,14 +587,17 @@ body.visor-abierto{overflow:hidden}
       cuerpo.innerHTML = `<p class="vacio">No se puede mostrar el PDF aquí.</p><p><a class="btn b-azul" style="display:inline-flex;padding:0 18px" href="${esc(src)}" target="_blank" rel="noopener">👁️ Abrir el PDF</a></p>`;
     }
   }
-  let actual = 0;   // botón que se está viendo («Siguiente» pasa al de después, y del último al primero)
+  let actual = 0;   // botón que se está viendo (‹ y › pasan al anterior o al siguiente, sin dar la vuelta)
   function abrirVisor(i) {
     const b = botones[i];
     if (!b || !seguro(b.archivo)) return;
     actual = i; vez++;
     abrirMenu(false);
     document.getElementById("visorTit").textContent = (b.icono ? b.icono + " " : "") + b.titulo;
-    document.getElementById("visorSig").hidden = botones.length < 2;
+    // ‹ y ›: sin dar la vuelta; en la primera se bloquea ‹ y en la última ›
+    const ant = document.getElementById("visorAnt"), sig = document.getElementById("visorSig");
+    ant.hidden = sig.hidden = botones.length < 2;
+    ant.disabled = i <= 0; sig.disabled = i >= botones.length - 1;
     const yaAbierto = !visor.hidden;
     cuerpo.scrollTop = 0;
     cuerpo.classList.remove("zoom");
@@ -609,11 +614,12 @@ body.visor-abierto{overflow:hidden}
     visor.hidden = true; document.body.classList.remove("visor-abierto"); cuerpo.innerHTML = "";
     if (enHistorial && !desdeAtras) { enHistorial = false; history.back(); }
     enHistorial = false;
-    abrirMenu(true);   // se vuelve al menú Info
+    btn.focus();   // se vuelve a la página (Vic, 2026-12-14: no al menú Info)
   }
   btn.addEventListener("click", e => { e.stopPropagation(); abrirMenu(menu.hidden); });
   menu.addEventListener("click", e => { const o = e.target.closest(".info-opc"); if (o) abrirVisor(+o.dataset.i); });
-  document.getElementById("visorSig").addEventListener("click", () => abrirVisor((actual + 1) % botones.length));
+  document.getElementById("visorSig").addEventListener("click", () => { if (actual < botones.length - 1) abrirVisor(actual + 1); });
+  document.getElementById("visorAnt").addEventListener("click", () => { if (actual > 0) abrirVisor(actual - 1); });
   document.addEventListener("click", e => { if (!menu.hidden && !e.target.closest("#infoMenu,#infoBtn,#visor")) abrirMenu(false); });
   document.getElementById("visorCerrar").addEventListener("click", () => cerrarVisor(false));
   cuerpo.addEventListener("click", e => { if (e.target.closest("img,canvas")) cuerpo.classList.toggle("zoom"); });

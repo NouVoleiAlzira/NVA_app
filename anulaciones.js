@@ -35,8 +35,8 @@
   const esc = escapeHtml, b64dec = b64_to_utf8, b64enc = utf8_to_b64;   // de app.js
   function ymd(d) { return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0"); }
   function fmt(f) { const d = new Date(f + "T12:00:00"); return DIAS[(d.getDay() + 6) % 7] + " " + d.getDate() + "/" + (d.getMonth() + 1); }
-  function vacio() { return { entrenos: {}, dias: {}, partidos: {}, equipos: {}, cambios: {}, deshechos: [] }; }
-  function norm(d) { d = Object.assign(vacio(), d || {}); ["entrenos", "dias", "partidos", "equipos", "cambios"].forEach(k => { if (typeof d[k] !== "object" || !d[k]) d[k] = {}; }); if (!Array.isArray(d.deshechos)) d.deshechos = []; return d; }
+  function vacio() { return { entrenos: {}, dias: {}, partidos: {}, equipos: {}, cambios: {}, comentarios: {}, deshechos: [] }; }
+  function norm(d) { d = Object.assign(vacio(), d || {}); ["entrenos", "dias", "partidos", "equipos", "cambios", "comentarios"].forEach(k => { if (typeof d[k] !== "object" || !d[k]) d[k] = {}; }); if (!Array.isArray(d.deshechos)) d.deshechos = []; return d; }
 
   let datos = norm(lsGet(LS, null));
   const pkey = (team, date, rival) => team + "|" + date + "|" + (rival || "");
@@ -97,6 +97,20 @@
     const prev = lista.map(x => ({ tipo: "cambio", team: x.team, date: x.date, id: x.id, valor: limpio(datos.cambios[ckey(x.team, x.date, x.id)]) }));
     aplicar({ tipo: "lote", ops });
     anotar(texto, { tipo: "lote", ops: prev });
+  };
+
+  // ---------- Comentarios de un entrenamiento (salen en la página pública) ----------
+  // comentarios["equipo|aaaa-mm-dd|idEntreno"] = { texto, t, usuario }; la fecha es la
+  // original del entreno (como en `cambios`), así el comentario le sigue si se mueve.
+  const MAX_COMENTARIO = 200;
+  window.nvaMaxComentario = MAX_COMENTARIO;
+  window.nvaComentarioEntreno = (team, date, id) => { const c = datos.comentarios[ckey(team, date, id)]; return (c && c.texto) || ""; };
+  // Guarda (texto) o quita ("" / null) el comentario y lo apunta en el Historial
+  window.nvaGuardarComentarioEntreno = function (team, date, id, texto, linea) {
+    const limpio = v => { v = String(v || "").replace(/\s+/g, " ").trim().slice(0, MAX_COMENTARIO); return v || null; };
+    const previo = window.nvaComentarioEntreno(team, date, id) || null;
+    aplicar({ tipo: "comentario", team, date, id, valor: limpio(texto) });
+    anotar(linea, { tipo: "comentario", team, date, id, valor: previo });
   };
 
   function redibujar() {
@@ -174,6 +188,7 @@
       else if (op.tipo === "dia") { if (op.anular) d.dias[op.date] = q; else delete d.dias[op.date]; }
       else if (op.tipo === "equipo") { if (op.anular) d.equipos[op.team] = q; else delete d.equipos[op.team]; }
       else if (op.tipo === "cambio") { const k = ckey(op.team, op.date, op.id); if (op.valor) d.cambios[k] = Object.assign({}, op.valor, { t: q.t, usuario: q.usuario }); else delete d.cambios[k]; }
+      else if (op.tipo === "comentario") { const k = ckey(op.team, op.date, op.id); if (op.valor) d.comentarios[k] = { texto: op.valor, t: q.t, usuario: q.usuario }; else delete d.comentarios[k]; }
       else if (op.tipo === "partido") { const k = pkey(op.team, op.date, op.rival); if (op.anular) d.partidos[k] = Object.assign({ equipo: op.equipo || op.team }, q); else delete d.partidos[k]; }
     });
     return cambiar(fn, "Anulaciones de registros");

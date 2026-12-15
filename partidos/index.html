@@ -140,6 +140,8 @@ tr.yo td:first-child{border-radius:10px 0 0 10px}tr.yo td:last-child{border-radi
 .dia .d small{display:block;font-family:Barlow,sans-serif;font-weight:600;font-size:.72rem;color:var(--txt-2);margin-top:3px}
 .dia .h{font-weight:800}.dia .c{color:var(--txt-2);font-size:.85rem}
 .dia .info{flex:1;min-width:0}
+.dia:has(.com){flex-wrap:wrap;row-gap:8px}
+.dia .com{flex:1 0 100%;font-size:.85rem;line-height:1.35;color:#fff;background:rgba(59,130,246,.16);border:1px solid rgba(96,165,250,.45);border-radius:9px;padding:5px 8px;overflow-wrap:anywhere}
 .dia .anul{margin-top:0;flex:none;max-width:48%;margin-left:auto;text-align:center}
 .dia .aviso-eq{flex:none;max-width:48%;margin-left:auto;text-align:center;justify-content:center}
 .dia.x{opacity:.8;background:repeating-linear-gradient(135deg,rgba(255,255,255,.05) 0 8px,transparent 8px 16px)}
@@ -415,12 +417,14 @@ body.visor-abierto{overflow:hidden}
     });
     cambios.forEach(c => { if (c.fecha >= lun && c.fecha <= vieF) lista.push({ f: c.fecha, ini: c.ini, fin: c.fin, lugar: c.lugar, cambio: c }); });
     lista.sort((a, b) => (a.f + a.ini).localeCompare(b.f + b.ini));
+    const coms = eq.comentarios || [];
     const filas = lista.map(t => {
       const a = (eq.anulados || {})[t.f], c = t.cambio;
+      const cm = c ? coms.find(x => x.de === c.de && x.deIni === c.deIni) : coms.find(x => x.de === t.f && x.deIni === t.ini);
       const nota = t.movido ? `<span class="aviso-eq">⚠️ Cambiado al ${esc(corto(t.movido))}</span>`
         : c ? `<span class="aviso-eq">⚠️ Cambiado${c.de !== t.f ? ` · antes ${esc(corto(c.de))}` : ""}</span>` : "";
       return `<div class="dia${a || t.movido ? " x" : ""}${a ? " anulado" : t.movido || t.cambio ? " cambiado" : ""}"><div class="d">${DIAS_C[fecha(t.f).getDay()].toUpperCase()}<small>${fecha(t.f).getDate()}/${fecha(t.f).getMonth() + 1}</small></div>
-        <div class="info"><div class="h">${esc(t.ini)} - ${esc(t.fin)}</div><div class="c">${esc(t.lugar)}</div></div>${a ? `<span class="anul">🚫 Anulado · ${motivo(a)}</span>` : nota}</div>`;
+        <div class="info"><div class="h">${esc(t.ini)} - ${esc(t.fin)}</div><div class="c">${esc(t.lugar)}</div></div>${a ? `<span class="anul">🚫 Anulado · ${motivo(a)}</span>` : nota}${cm ? `<div class="com"><span aria-hidden="true">💬</span> ${esc(cm.texto)}</div>` : ""}</div>`;
     }).join("");
     const cual = semana === 0 ? "Esta semana" : semana === 1 ? "Próxima semana" : `Dentro de ${semana} semanas`;
     const nav = `<div class="sem-nav">

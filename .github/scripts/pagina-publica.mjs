@@ -13,6 +13,8 @@
 //    · horario de entrenamientos: día, hora y lugar (Horarios.json)
 //    · entrenamientos y partidos anulados con su motivo, SIN quién lo anuló
 //      (Historial/anulaciones.json)
+//    · comentarios que el club escribe para un entreno concreto (solo el
+//      texto, SIN quién lo escribió; Historial/anulaciones.json)
 //    · escudos (Escudos/escudos.json y sus imágenes)
 //    · menú «Info» (Info/publicado.json y sus imágenes o PDF, que el club
 //      sube y publica para las familias desde Dirección NVA) → partidos/info/
@@ -291,7 +293,7 @@ async function main() {
   const pistas = {};
   (hz.venues || []).forEach(v => (v.courts || []).forEach(c => { pistas[c.id] = String(v.name || "").trim() + ((v.courts || []).length > 1 && c.name ? " · " + String(c.name).trim() : ""); }));
 
-  const anulEntrenos = anul.entrenos || {}, anulDias = anul.dias || {}, anulPartidos = anul.partidos || {}, anulCambios = anul.cambios || {};
+  const anulEntrenos = anul.entrenos || {}, anulDias = anul.dias || {}, anulPartidos = anul.partidos || {}, anulCambios = anul.cambios || {}, anulComentarios = anul.comentarios || {};
   const desde = sumarDias(hoy, -14), hasta = sumarDias(hoy, 70);
 
   // Datos publicados la vez anterior: si un PDF no se puede leer, se mantiene su clasificación
@@ -350,6 +352,18 @@ async function main() {
       if ((de < desde && c.fecha < desde) || (de > hasta && c.fecha > hasta)) return;
       cambios.push({ de, deIni: o.start, fecha: c.fecha, ini: c.start, fin: c.end, lugar: pistas[c.courtId] });
     });
+    // Comentarios de un entreno concreto («Modificar entrenamientos» › 💬): { de, deIni, texto }
+    // (de = fecha original del entreno; sale también si se ha movido a otro día)
+    const comentarios = [];
+    Object.keys(anulComentarios).forEach(k => {
+      const p = k.split("|"), idT = p.pop(), de = p.pop(), eqK = p.join("|"), c = anulComentarios[k] || {};
+      const o = ((hz.trainings || {})[key] || []).find(t => String(t.id) === idT);
+      const texto = String(c.texto || "").replace(/\s+/g, " ").trim().slice(0, 200);
+      if (eqK !== key || !o || !texto) return;
+      const fNueva = (anulCambios[k] || {}).fecha || de;
+      if ((de < desde && fNueva < desde) || (de > hasta && fNueva > hasta)) return;
+      comentarios.push({ de, deIni: o.start, texto });
+    });
     const anulados = {};
     Object.keys(anulDias).forEach(f => { if (f >= desde && f <= hasta) anulados[f] = motivoPublico((anulDias[f] || {}).motivo); });
     Object.keys(anulEntrenos).forEach(k => {
@@ -380,7 +394,7 @@ async function main() {
     equipos.push({
       id, nombre, categoria,
       escudo: fichaNva ? await escudo(fichaNva.escudo) : "",
-      partidos, clasificacion: clasif, cuadrante: cuad, entrenos, anulados, cambios
+      partidos, clasificacion: clasif, cuadrante: cuad, entrenos, anulados, cambios, comentarios
     });
   }
 

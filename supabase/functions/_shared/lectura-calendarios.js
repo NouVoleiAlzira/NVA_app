@@ -161,6 +161,9 @@
         if (vm && /[A-Za-zÀ-ÿ]{2,}/.test(vm[1])) { rival = vm[1].trim(); venue = vm[2].trim(); }
       }
       if (/DESCANS/i.test(rival) || /\bDESCANSA\b/i.test(l.text)) return;   // jornada de descanso
+      // Sin rival no es un partido: p. ej. la cabecera del PDF con el nombre del equipo y la
+      // fecha en que se generó, que salía cada día como un partido «?» con la fecha de hoy
+      if (!rival) return;
       matches.push({ date, time, rival, home, venue, jornada: curJor, raw: l.text });
     });
     // Sin duplicados (mismo día y rival)
@@ -227,10 +230,19 @@
     });
   }
 
+  // Quita de cp los «partidos» sin rival que guardaban las lecturas antiguas (cabecera del PDF)
+  function quitarSinRival(cp) {
+    Object.values((cp && cp.teams) || {}).forEach(t => {
+      if (t && Array.isArray(t.matches)) t.matches = t.matches.filter(m => m && String(m.rival || "").trim());
+    });
+    return cp;
+  }
+
   // Guarda en cp (CalendarioPartidos.json) los partidos leídos de un equipo.
   // Devuelve "sin cambios", "con cambios" o "nuevo".
   function aplicarLectura(cp, key, fed, matches, fileName, now) {
     now = now || new Date().toISOString();
+    quitarSinRival(cp);
     const prev = cp.teams[key];
     if (prev && prev.fedName === fed && sameMatches(prev.matches, matches)) {
       prev.changeStatus = "sin";
@@ -305,7 +317,7 @@
   raiz.nvaCalLectura = {
     normalizeTeamName, sanitizeFileName, moveKey, pdfLines, parseDate, parseTime,
     findFedName, previousFedName, extractMatches, significantChange, pairMatches, diffMatches,
-    sameMatches, migrarClaves, aplicarLectura, parseResult, playedMatches, buildMarcador,
+    sameMatches, migrarClaves, aplicarLectura, quitarSinRival, parseResult, playedMatches, buildMarcador,
     marcadorTxt, rutaRegistro, numPartidoDia, numRegistro, MATCH_SETS_COUNT: 5
   };
 })(typeof window !== "undefined" ? window : globalThis);

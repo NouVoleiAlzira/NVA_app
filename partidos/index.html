@@ -254,7 +254,14 @@ body.visor-abierto{overflow:hidden}
   //    pabellón cambió en los últimos 7 días (lo detecta el generador al comparar con lo publicado).
   const DIAS_AVISO = 7;
   const enPlazo = f => !!f && f >= hoy() && f <= sumar(hoy(), DIAS_AVISO);
-  const partidoCambiado = p => !p.res && p.cambio && p.cambio.desde >= sumar(hoy(), -DIAS_AVISO) && (p.fecha >= hoy() || p.cambio.antes.fecha >= hoy());
+  // Cambiar solo de pista o campo dentro del mismo pabellón no cuenta como cambio
+  const pabellon = s => String(s || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toUpperCase()
+      .replace(/\([^)]*\b(PISTA|CAMPO|CANCHA|PISTES?|CAMP)\b[^)]*\)/g, " ").replace(/\(\s*P\.?\s*\d[^)]*\)/g, " ").replace(/\bP\.\s*(EXTERIOR|INTERIOR)?\s*\d+\b/g, " ")
+      .replace(/[·,\-–]?\s*\b(PISTA|CAMPO|CANCHA|PISTES?|CAMP)\b\s*(N[ºO°.]?\s*)?[0-9A-Z]{0,3}\b/g, " ")
+      .replace(/[^A-Z0-9]+/g, " ").trim();
+  const campoCambiado = (a, b) => !!a && !!b && pabellon(a) !== pabellon(b);
+  const partidoCambiado = p => !p.res && p.cambio && p.cambio.desde >= sumar(hoy(), -DIAS_AVISO) && (p.fecha >= hoy() || p.cambio.antes.fecha >= hoy())
+    && ((p.cambio.antes.fecha && p.cambio.antes.fecha !== p.fecha) || (p.cambio.antes.hora && p.cambio.antes.hora !== p.hora) || campoCambiado(p.cambio.antes.campo, p.campo));
   function avisos(eq) {
     const h = hoy();
     const ent = (eq.cambios || []).filter(c => c.fecha >= h || c.de >= h).map(c => [c.de, c.fecha].filter(f => f >= h).sort()[0])
@@ -273,7 +280,7 @@ body.visor-abierto{overflow:hidden}
     const a = p.cambio.antes, q = [];
     if (a.fecha && a.fecha !== p.fecha) q.push(corto(a.fecha));
     if (a.hora && a.hora !== p.hora) q.push(a.hora);
-    if (a.campo && a.campo !== p.campo) q.push(a.campo);
+    if (campoCambiado(a.campo, p.campo)) q.push(a.campo);
     return `<span class="anul movido">🔄 Cambiado${q.length ? " · antes " + esc(q.join(" · ")) : ""}</span>`;
   }
   const NOTA = `<p class="nota">*Nota: aquí se muestra la previsión inicial de los partidos, todos ellos son susceptibles de modificación hasta el lunes noche de la misma semana.</p>`;

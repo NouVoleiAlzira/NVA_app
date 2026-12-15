@@ -6371,7 +6371,13 @@
       if (!conCambios) { (hz.trainings[key] || []).forEach(tr => add(tr)); return; }
       for (let d = 1; d <= 5; d++) {
         const f = new Date(mon); f.setDate(mon.getDate() + d - 1);
-        window.nvaEntrenosDelDia(key, wkFmt(f), hz.trainings[key]).forEach(tr => add(tr, tr.de));
+        const fs = wkFmt(f);
+        window.nvaEntrenosDelDia(key, fs, hz.trainings[key]).forEach(tr => {
+          const n = sessions.length;
+          add(tr, tr.de);
+          // Comentario del entreno (sale en la página pública): se marca con 💬
+          if (sessions.length > n && window.nvaComentarioEntreno && window.nvaComentarioEntreno(key, tr.de || fs, tr.id)) sessions[n].com = true;
+        });
       }
     });
     const days = [];
@@ -6643,6 +6649,7 @@
           if (motivo) parts.push({ text: motivo, mult: 0.62, weight: 800 });
           // Entrenamiento modificado ese día (otra pista, hora o día): se avisa debajo
           if (x.de && !anul) parts.push({ text: "CAMBIADO", mult: 0.62, weight: 800 });
+          if (x.com) parts.push({ text: "💬 COMENTARIO", mult: 0.62, weight: 800 });
 
           // Marca V / X / D (solo en el calendario semanal de la página principal)
           const markCh = opts.mark && !anul ? opts.mark(x) : null;

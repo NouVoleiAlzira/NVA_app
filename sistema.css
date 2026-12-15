@@ -1142,3 +1142,4 @@ body.ed-abierta { overflow: hidden; }
 }
 .btn-hist-pend.activo { background: var(--balon); color: var(--noche); border-color: transparent; }
 .hist-pend-info { font-size: 0.8rem; color: var(--niebla); margin: 0 4px 10px; }
+.ed-comentario { color: var(--txt-1); font-size: .82rem; line-height: 1.35; background: rgba(59, 130, 246, .12); border: 1px solid rgba(59, 130, 246, .4); border-radius: 10px; padding: 6px 9px; overflow-wrap: anywhere; }

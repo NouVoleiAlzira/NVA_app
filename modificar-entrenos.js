@@ -309,11 +309,15 @@
   function panelEntreno() {
     const e = sel.e, an = anulado(e.team, e.fecha), diaAn = window.nvaDiaAnulado && window.nvaDiaAnulado(e.fecha);
     const mot = an && window.nvaMotivoEntreno ? window.nvaMotivoEntreno(e.team, e.fecha) : "";
+    const com = window.nvaComentarioEntreno ? window.nvaComentarioEntreno(e.team, e.de, e.id) : "";
     const antes = e.cambiado ? `<div class="ed-antes">Antes: ${esc(e.de !== e.fecha ? fmt(e.de) + " · " : "")}${esc(e.o.start)}–${esc(e.o.end)} · ${esc(lugar(e.o.courtId))}</div>` : "";
     return `<h3>${esc(e.team)}</h3>
       <div class="ed-txt">${esc(fmt(e.fecha))} · ${esc(e.start)}–${esc(e.end)}<br>${esc(lugar(e.courtId))}</div>
       ${e.cambiado ? '<div class="ed-tag ed-tag-c">✏️ CAMBIADO</div>' : ""}${an ? `<div class="ed-tag ed-tag-a">🚫 ANULADO${mot ? " · " + esc((window.nvaIcoMotivo ? window.nvaIcoMotivo(mot) + " " : "") + mot) : ""}</div>` : ""}${antes}
+      ${com ? `<div class="ed-comentario">💬 ${esc(com)}</div>` : ""}
       ${boton("cambiar", "✏️ Cambiar pista, hora o día", "azul")}
+      ${boton("comentario", com ? "💬 Cambiar el comentario" : "💬 Añadir un comentario")}
+      ${com ? boton("quitarComentario", "🗑️ Quitar el comentario") : ""}
       ${e.cambiado ? boton("habitual", "↩ Volver a su horario habitual") : ""}
       ${an ? (diaAn ? `<div class="ed-txt">Está anulado todo el ${esc(fmt(e.fecha))}: para reactivarlo toca la cabecera del día.</div>` : boton("reactivar", "✅ Quitar la anulación", "verde")) : boton("anular", "🚫 Anular este entreno", "peligro")}
       ${boton("filtro", filtro === e.team ? "👥 Ver todos los equipos" : "📅 Ver solo este equipo")}
@@ -442,6 +446,23 @@
     if (a === "volver") { vista = ""; form = null; fantasma = null; dibujar(); panel(); return; }
     if (a === "filtro") { filtro = filtro === e.team ? "" : e.team; pintar(); return; }
     if (a === "habitual") { guardarCambio(e, null); return; }
+    if (a === "comentario") {
+      const previo = window.nvaComentarioEntreno(e.team, e.de, e.id);
+      const t = await nvaPreguntar("Comentario para el entreno de " + e.team + " del " + fmt(e.fecha) + ". Sale en la página pública, en Entrenos (máximo " + window.nvaMaxComentario + " letras).", previo, { titulo: "💬 Comentario del entreno" });
+      if (t == null) return;
+      const limpio = String(t).replace(/\s+/g, " ").trim().slice(0, window.nvaMaxComentario);
+      if (limpio === previo) return;
+      sinConexion();
+      window.nvaGuardarComentarioEntreno(e.team, e.de, e.id, limpio,
+        (limpio ? "💬 Comentario en el entreno: " + e.team + " · " + fmt(e.fecha) + ": «" + limpio + "»" : "💬 Comentario quitado: " + e.team + " · " + fmt(e.fecha)));
+      panel(); return;
+    }
+    if (a === "quitarComentario") {
+      if (!await nvaConfirmar("¿Quitar el comentario del entreno de " + e.team + " del " + fmt(e.fecha) + "?")) return;
+      sinConexion();
+      window.nvaGuardarComentarioEntreno(e.team, e.de, e.id, "", "💬 Comentario quitado: " + e.team + " · " + fmt(e.fecha));
+      panel(); return;
+    }
     if (a === "guardar") {
       const v = form;
       if (!v.courtId || !v.start || !v.end) { nvaAviso("Elige el pabellón y pista, y las horas de inicio y fin."); return; }

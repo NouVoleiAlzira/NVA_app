@@ -241,6 +241,11 @@ const ICS_CLUB = "todo-el-club.ics";
 // cambio = { antes: { fecha, hora, campo }, desde: día en que se vio }; se
 // conserva mientras siga distinto de como estaba y la página avisa durante 7 días.
 // Que se confirme una hora o un pabellón que faltaba no cuenta como cambio.
+// Nombre del pabellón sin la pista o el campo: «PAB. X (PISTA 2)» y «PAB. X» son el mismo
+const pabellon = s => String(s || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toUpperCase()
+    .replace(/\([^)]*\b(PISTA|CAMPO|CANCHA|PISTES?|CAMP)\b[^)]*\)/g, " ").replace(/\(\s*P\.?\s*\d[^)]*\)/g, " ").replace(/\bP\.\s*(EXTERIOR|INTERIOR)?\s*\d+\b/g, " ")
+    .replace(/[·,\-–]?\s*\b(PISTA|CAMPO|CANCHA|PISTES?|CAMP)\b\s*(N[ºO°.]?\s*)?[0-9A-Z]{0,3}\b/g, " ")
+    .replace(/[^A-Z0-9]+/g, " ").trim();
 function marcarCambiosPartidos(partidos, viejo, hoy) {
   const antes = (viejo && viejo.partidos) || [];
   const usados = new Set();
@@ -252,9 +257,10 @@ function marcarCambiosPartidos(partidos, viejo, hoy) {
     const v = antes[i];
     const orig = (v.cambio && v.cambio.antes) || { fecha: v.fecha, hora: v.hora || "", campo: v.campo || "" };
     const distinto = (a, b) => !!a && !!b && a !== b;
-    const ahoraDistinto = distinto(orig.fecha, p.fecha) || distinto(orig.hora, p.hora) || distinto(orig.campo, p.campo);
+    // Cambiar solo de pista o campo dentro del mismo pabellón no es un cambio (Vic, 2026-12-15)
+    const ahoraDistinto = distinto(orig.fecha, p.fecha) || distinto(orig.hora, p.hora) || distinto(pabellon(orig.campo), pabellon(p.campo));
     if (!ahoraDistinto) continue;
-    const otraVez = v.fecha !== p.fecha || (v.hora || "") !== p.hora || (v.campo || "") !== p.campo;
+    const otraVez = v.fecha !== p.fecha || (v.hora || "") !== p.hora || pabellon(v.campo) !== pabellon(p.campo);
     p.cambio = { antes: orig, desde: v.cambio && !otraVez ? v.cambio.desde : hoy };
   }
 }

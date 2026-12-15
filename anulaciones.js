@@ -113,6 +113,17 @@
     anotar(linea, { tipo: "comentario", team, date, id, valor: previo });
   };
 
+  // Varios entrenos a la vez (todo un campo o un día): mismo comentario para todos, o
+  // quitarlos (texto ""). lista = [{ team, date, id }]. Una línea en el Historial.
+  window.nvaGuardarComentariosEntrenos = function (lista, texto, linea) {
+    const limpio = v => { v = String(v || "").replace(/\s+/g, " ").trim().slice(0, MAX_COMENTARIO); return v || null; };
+    const ops = lista.map(x => ({ tipo: "comentario", team: x.team, date: x.date, id: x.id, valor: limpio(texto) }));
+    const prev = lista.map(x => ({ tipo: "comentario", team: x.team, date: x.date, id: x.id, valor: window.nvaComentarioEntreno(x.team, x.date, x.id) || null }));
+    if (!ops.length) return;
+    aplicar({ tipo: "lote", ops });
+    anotar(linea, { tipo: "lote", ops: prev });
+  };
+
   function redibujar() {
     try { if (typeof renderWeekCalendar === "function") renderWeekCalendar(); } catch (e) {}
     try { document.dispatchEvent(new Event("nva-anulaciones")); } catch (e) {}

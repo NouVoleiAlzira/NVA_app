@@ -385,12 +385,13 @@
   function panelCampo() {
     const lista = delDia(sel.fecha).filter(t => sel.courts.indexOf(t.courtId) >= 0);
     const todosAn = lista.length && lista.every(t => anulado(t.team, t.fecha));
-    const filas = lista.map(t => `<div class="ed-item${anulado(t.team, t.fecha) ? " ed-item-a" : ""}"><b>${esc(t.team)}</b><span>${esc(t.start)}–${esc(t.end)}${sel.courts.length > 1 ? " · " + esc(lugar(t.courtId)) : ""}${anulado(t.team, t.fecha) ? " · ANULADO" : ""}</span></div>`).join("");
+    const filas = lista.map(t => `<div class="ed-item${anulado(t.team, t.fecha) ? " ed-item-a" : ""}"><b>${esc(t.team)}</b><span>${esc(t.start)}–${esc(t.end)}${sel.courts.length > 1 ? " · " + esc(lugar(t.courtId)) : ""}${anulado(t.team, t.fecha) ? " · ANULADO" : ""}${comDe(t) ? " · 💬" : ""}</span></div>`).join("");
     return `<h3>🏟️ ${esc(sel.nombre)}</h3>
       <div class="ed-txt">${esc(fmt(sel.fecha))} · ${lista.length ? lista.length + " entreno" + (lista.length > 1 ? "s" : "") : "sin entrenos"}</div>
       ${filas}
       ${lista.length ? boton("mover", "🏟️ Mover todo a otro sitio", "azul") : ""}
       ${lista.length ? (todosAn ? boton("reactivarCampo", "✅ Quitar las anulaciones", "verde") : boton("anularCampo", "🚫 Anular todo " + (sel.courts.length > 1 ? "el pabellón" : "el campo"), "peligro")) : ""}
+      ${bloqueComentarioGrupo(lista)}
       <p class="ed-txt ed-pie">Tocando la cabecera del día (${esc(DIAS[sel.day - 1].toUpperCase())}) eliges el día entero.</p>`;
   }
   function destinos() {
@@ -436,8 +437,25 @@
       <div class="ed-txt">${lista.length} entreno${lista.length === 1 ? "" : "s"} ese día</div>
       ${an ? `<div class="ed-tag ed-tag-a">🚫 DÍA ANULADO${mot ? " · " + esc((window.nvaIcoMotivo ? window.nvaIcoMotivo(mot) + " " : "") + mot) : ""}</div>` : ""}
       ${an ? boton("reactivarDia", "✅ Reactivar el día", "verde") : boton("anularDia", "🚫 Anular el día entero", "peligro")}
+      ${bloqueComentarioGrupo(lista)}
       <p class="ed-txt ed-pie">Por ejemplo un festivo o una alerta meteorológica: no se pedirá el registro de ningún entreno de ese día.</p>`;
   }
+
+  // Comentarios de varios entrenos (campo o día): el común si todos tienen el mismo
+  const comDe = t => window.nvaComentarioEntreno ? window.nvaComentarioEntreno(t.team, t.de, t.id) : "";
+  function comentarioGrupo(lista) {
+    const cs = lista.map(comDe), con = cs.filter(Boolean);
+    return { comun: con.length === cs.length && con.every(c => c === con[0]) ? con[0] || "" : "", alguno: con.length };
+  }
+  function bloqueComentarioGrupo(lista) {
+    if (!lista.length) return "";
+    const g = comentarioGrupo(lista);
+    return `${g.comun ? `<div class="ed-comentario">💬 ${esc(g.comun)}</div>` : g.alguno ? `<div class="ed-txt">💬 ${g.alguno} de ${lista.length} con comentario</div>` : ""}
+      ${boton("comentarioGrupo", g.alguno ? "💬 Cambiar el comentario (a todos)" : "💬 Añadir un comentario (a todos)")}
+      ${g.alguno ? boton("quitarComentarioGrupo", "🗑️ Quitar los comentarios") : ""}`;
+  }
+  const listaGrupo = () => sel.tipo === "campo" ? delDia(sel.fecha).filter(t => sel.courts.indexOf(t.courtId) >= 0) : delDia(sel.fecha);
+  const nombreGrupo = () => sel.tipo === "campo" ? sel.nombre + " · " + fmt(sel.fecha) : fmt(sel.fecha) + " (día entero)";
 
   // ---------- Acciones ----------
   async function accion(a) {
@@ -455,6 +473,21 @@
       sinConexion();
       window.nvaGuardarComentarioEntreno(e.team, e.de, e.id, limpio,
         (limpio ? "💬 Comentario en el entreno: " + e.team + " · " + fmt(e.fecha) + ": «" + limpio + "»" : "💬 Comentario quitado: " + e.team + " · " + fmt(e.fecha)));
+      panel(); return;
+    }
+    if (a === "comentarioGrupo" || a === "quitarComentarioGrupo") {
+      const lista = listaGrupo();
+      if (!lista.length) return;
+      const nom = nombreGrupo();
+      let t = "";
+      if (a === "comentarioGrupo") {
+        t = await nvaPreguntar("Comentario para los " + lista.length + " entrenos de " + nom + ". Sale en la página pública, en Entrenos de cada equipo (máximo " + window.nvaMaxComentario + " letras).", comentarioGrupo(lista).comun, { titulo: "💬 Comentario de los entrenos" });
+        if (t == null) return;
+        t = String(t).replace(/\s+/g, " ").trim().slice(0, window.nvaMaxComentario);
+      } else if (!await nvaConfirmar("¿Quitar los comentarios de los entrenos de " + nom + "?")) return;
+      sinConexion();
+      window.nvaGuardarComentariosEntrenos(lista.map(x => ({ team: x.team, date: x.de, id: x.id })), t,
+        t ? "💬 Comentario en los entrenos de " + nom + ": «" + t + "» (" + lista.map(x => x.team).join(", ") + ")" : "💬 Comentarios quitados: " + nom);
       panel(); return;
     }
     if (a === "quitarComentario") {

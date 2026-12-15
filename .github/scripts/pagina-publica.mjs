@@ -309,7 +309,7 @@ async function main() {
     const datosCp = (cp.teams || {})[key] || {};
     const partidos = [];
     for (const m of (datosCp.matches || [])) {
-      if (!m.date || descansa(m)) continue;
+      if (!m.date || !String(m.rival || "").trim() || descansa(m)) continue;   // sin rival: cabecera del PDF, no un partido
       const mk = L.moveKey(key, m);
       const casa = cp.homeOv && mk in cp.homeOv ? !!cp.homeOv[mk] : m.home !== false;
       const rival = limpiarClub(m.rival || "?");

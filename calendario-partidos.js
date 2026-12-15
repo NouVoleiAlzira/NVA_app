@@ -16,7 +16,7 @@
   setTimeout(() => { if (revisarEstadosCambios()) { saveLocal(); render(); } }, 0);
 
   function loadLocal() {
-    try { const d = JSON.parse(localStorage.getItem(CP_LOCAL)); if (d && d.teams) return d; } catch (e) {}
+    try { const d = JSON.parse(localStorage.getItem(CP_LOCAL)); if (d && d.teams) return L.quitarSinRival(d); } catch (e) {}
     return { teams: {}, updated: "" };
   }
   function saveLocal() { try { localStorage.setItem(CP_LOCAL, JSON.stringify(cp)); } catch (e) { console.warn(e); } }
@@ -1191,7 +1191,7 @@
       if (!res.ok) return;
       const data = JSON.parse(b64_to_utf8((await res.json()).content));
       if (data && data.teams) {
-        cp = data; ultimaCarga = Date.now(); revisarEstadosCambios(); saveLocal(); render();
+        cp = L.quitarSinRival(data); ultimaCarga = Date.now(); revisarEstadosCambios(); saveLocal(); render();
       }
     } catch (e) { console.error(`Error al cargar ${CP_FILE}:`, e); }
   }

@@ -4786,19 +4786,6 @@
     d.setDate(d.getDate() - ((d.getDay() + 6) % 7) + offset * 7);
     return d;
   }
-  // Rayas diagonales sobre un polígono (entrenamiento o día anulado)
-  function wkStripes(ctx, pts) {
-    ctx.save();
-    ctx.beginPath(); pts.forEach((p, i) => i ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1])); ctx.closePath(); ctx.clip();
-    const xs = pts.map(p => p[0]), ys = pts.map(p => p[1]);
-    const x = Math.min(...xs), y = Math.min(...ys), w = Math.max(...xs) - x, h = Math.max(...ys) - y;
-    ctx.fillStyle = "rgba(255,255,255,0.45)"; ctx.fillRect(x, y, w, h);
-    ctx.strokeStyle = "rgba(0,0,0,0.75)"; ctx.lineWidth = 5;
-    ctx.beginPath();
-    for (let k = -h; k < w + h; k += 22) { ctx.moveTo(x + k, y + h); ctx.lineTo(x + k + h, y); }
-    ctx.stroke();
-    ctx.restore();
-  }
   function wkAnulado(key, dateStr) { return !!(window.nvaEntrenoAnulado && window.nvaEntrenoAnulado(key, dateStr)); }
   // V = registrado, X = sin registrar, D = equipo deseleccionado (no tiene que registrar)
   function wkMarkFor(x, mon, logSet, now) {
@@ -6484,8 +6471,6 @@
 
   // ---------- entrenos anulados / cambiados ----------
   const HZ_ROJO = "#F0303F", HZ_NARANJA = "#FF5900";
-  // Estilo de los anulados (prueba de opciones A / B / C)
-  function hzEstiloAnulado() { return window.NVA_ESTILO_ANULADO || "B"; }
   function hzPolyPath(ctx, pts) {
     ctx.beginPath(); pts.forEach((p, i) => i ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1])); ctx.closePath();
   }
@@ -6701,33 +6686,18 @@
           const anul = opts.anulado ? opts.anulado(x) : false;
           const motivo = anul && opts.motivo ? opts.motivo(x) : "";
           const camb = !!x.de && !anul;
-          const est = hzEstiloAnulado();
           const cintaFs = Math.max(13, Math.min(30, colW * 0.17));
           const cintaH = cintaFs * 1.55 + 8;
-          let colorTxt = "#000";
           if (anul) {
-            if (est === "A") {
-              // A: apagado en gris, texto gris y sello rojo encima
-              hzVelo(ctx, pts, "rgba(90,90,90,0.55)");
-              hzVelo(ctx, pts, "rgba(255,255,255,0.55)");
-              colorTxt = "#5a5a5a";
-              bBot -= Math.max(12, Math.min(26, colW * 0.15)) * 2.6;
-            } else if (est === "B") {
-              // B: color del equipo suave, borde rojo con resplandor y cinta ANULADO arriba
-              hzVelo(ctx, pts, "rgba(255,255,255,0.45)");
-              hzBordeBrillo(ctx, pts, HZ_ROJO, 5);
-              bTop += cintaH;
-            } else {
-              // C: blanco con aspa roja de esquina a esquina y píldora abajo
-              hzVelo(ctx, pts, "rgba(255,255,255,0.78)");
-              ctx.save(); hzPolyPath(ctx, pts); ctx.clip();
-              ctx.strokeStyle = "rgba(240,48,63,0.55)"; ctx.lineWidth = 7; ctx.lineCap = "round";
-              ctx.beginPath(); ctx.moveTo(x0 + 6, yTL + 6); ctx.lineTo(x1 - 6, yBR - 6);
-              ctx.moveTo(x1 - 6, yTR + 6); ctx.lineTo(x0 + 6, yBL - 6); ctx.stroke();
-              ctx.restore();
-              ctx.save(); hzPolyPath(ctx, pts); ctx.setLineDash([12, 8]); ctx.strokeStyle = HZ_ROJO; ctx.lineWidth = 5; ctx.stroke(); ctx.restore();
-              bBot -= cintaH;
-            }
+            // Anulado: casi en blanco, aspa roja de esquina a esquina, borde rojo discontinuo y píldora abajo
+            hzVelo(ctx, pts, "rgba(255,255,255,0.78)");
+            ctx.save(); hzPolyPath(ctx, pts); ctx.clip();
+            ctx.strokeStyle = "rgba(240,48,63,0.55)"; ctx.lineWidth = 7; ctx.lineCap = "round";
+            ctx.beginPath(); ctx.moveTo(x0 + 6, yTL + 6); ctx.lineTo(x1 - 6, yBR - 6);
+            ctx.moveTo(x1 - 6, yTR + 6); ctx.lineTo(x0 + 6, yBL - 6); ctx.stroke();
+            ctx.restore();
+            ctx.save(); hzPolyPath(ctx, pts); ctx.setLineDash([12, 8]); ctx.strokeStyle = HZ_ROJO; ctx.lineWidth = 5; ctx.stroke(); ctx.restore();
+            bBot -= cintaH;
           } else if (camb) {
             // Cambiado: borde naranja con resplandor y cinta CAMBIADO abajo con lo de antes
             hzBordeBrillo(ctx, pts, HZ_NARANJA, 5);
@@ -6743,23 +6713,8 @@
           const mr = markCh ? Math.max(12, Math.min(28, (yBR - yTL) * 0.22)) : 0;
           const reserve = markCh && (bBot - bTop) > 2 * mr + 70 ? 2 * mr + 6 : 0;
           const fit = hzFitText(ctx, parts, bW, bBot - bTop - 6 - reserve, 46, 11);
-          hzDrawLines(ctx, fit, (x0 + x1) / 2, bTop + 3 + reserve, bBot - bTop - 6 - reserve, colorTxt);
-          if (anul && est === "A") {
-            // Sello «ANULADO» girado en el centro
-            ctx.save();
-            const fs = Math.max(12, Math.min(26, colW * 0.15));
-            const cx = (x0 + x1) / 2, cy = Math.min(yBR, yBL) - fs * 1.6;
-            ctx.translate(cx, cy); ctx.rotate(-0.2);
-            ctx.font = `900 ${fs}px ${HZ_FONT}`;
-            const tw = ctx.measureText("ANULADO").width + fs * 0.8, th = fs * 1.5;
-            ctx.fillStyle = "rgba(255,255,255,0.9)"; ctx.fillRect(-tw / 2, -th / 2, tw, th);
-            ctx.strokeStyle = HZ_ROJO; ctx.lineWidth = 4; ctx.strokeRect(-tw / 2, -th / 2, tw, th);
-            ctx.fillStyle = HZ_ROJO; ctx.textAlign = "center"; ctx.textBaseline = "middle";
-            ctx.fillText("ANULADO", 0, fs * 0.05);
-            ctx.restore();
-          } else if (anul && est === "B") {
-            hzPildora(ctx, (x0 + x1) / 2, Math.max(yTL, yTR) + 4 + cintaH / 2, colW - 12, "ANULADO", HZ_ROJO, "#fff", cintaFs);
-          } else if (anul) {
+          hzDrawLines(ctx, fit, (x0 + x1) / 2, bTop + 3 + reserve, bBot - bTop - 6 - reserve);
+          if (anul) {
             hzPildora(ctx, (x0 + x1) / 2, Math.min(yBR, yBL) - 4 - cintaH / 2, colW - 12, "ANULADO", HZ_ROJO, "#fff", cintaFs);
           } else if (camb) {
             hzPildora(ctx, (x0 + x1) / 2, Math.min(yBR, yBL) - 4 - cintaH / 2, colW - 12, "CAMBIADO", HZ_NARANJA, "#fff", cintaFs);

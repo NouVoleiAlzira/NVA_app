@@ -4786,19 +4786,6 @@
     d.setDate(d.getDate() - ((d.getDay() + 6) % 7) + offset * 7);
     return d;
   }
-  // Rayas diagonales sobre un polígono (entrenamiento o día anulado)
-  function wkStripes(ctx, pts) {
-    ctx.save();
-    ctx.beginPath(); pts.forEach((p, i) => i ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1])); ctx.closePath(); ctx.clip();
-    const xs = pts.map(p => p[0]), ys = pts.map(p => p[1]);
-    const x = Math.min(...xs), y = Math.min(...ys), w = Math.max(...xs) - x, h = Math.max(...ys) - y;
-    ctx.fillStyle = "rgba(255,255,255,0.45)"; ctx.fillRect(x, y, w, h);
-    ctx.strokeStyle = "rgba(0,0,0,0.75)"; ctx.lineWidth = 5;
-    ctx.beginPath();
-    for (let k = -h; k < w + h; k += 22) { ctx.moveTo(x + k, y + h); ctx.lineTo(x + k + h, y); }
-    ctx.stroke();
-    ctx.restore();
-  }
   function wkAnulado(key, dateStr) { return !!(window.nvaEntrenoAnulado && window.nvaEntrenoAnulado(key, dateStr)); }
   // V = registrado, X = sin registrar, D = equipo deseleccionado (no tiene que registrar)
   function wkMarkFor(x, mon, logSet, now) {
@@ -6456,9 +6443,9 @@
     return compute(minFs);
   }
 
-  function hzDrawLines(ctx, fit, cx, top, h) {
+  function hzDrawLines(ctx, fit, cx, top, h, color) {
     let y = top + (h - fit.total) / 2;
-    ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.fillStyle = "#000";
+    ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.fillStyle = color || "#000";
     fit.lines.forEach(l => {
       ctx.font = `${l.weight} ${l.size}px ${HZ_FONT}`;
       ctx.fillText(l.t, cx, y + l.size * 0.6);
@@ -6481,6 +6468,53 @@
     ctx.fillStyle = "#bdbdbd"; ctx.fillRect(x, y, w, h);
   }
 
+
+  // ---------- entrenos anulados / cambiados ----------
+  const HZ_ROJO = "#F0303F", HZ_NARANJA = "#FF5900";
+  function hzPolyPath(ctx, pts) {
+    ctx.beginPath(); pts.forEach((p, i) => i ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1])); ctx.closePath();
+  }
+  // Borde de color con resplandor hacia dentro (como en la página pública)
+  function hzBordeBrillo(ctx, pts, color, g) {
+    ctx.save();
+    hzPolyPath(ctx, pts); ctx.clip();
+    ctx.shadowColor = color; ctx.shadowBlur = g * 4;
+    ctx.strokeStyle = color; ctx.lineWidth = g * 2;
+    hzPolyPath(ctx, pts); ctx.stroke(); ctx.stroke();
+    ctx.restore();
+  }
+  function hzVelo(ctx, pts, color) {
+    ctx.save(); hzPolyPath(ctx, pts); ctx.fillStyle = color; ctx.fill(); ctx.restore();
+  }
+  // Píldora con texto centrado (cinta de ANULADO / CAMBIADO)
+  function hzPildora(ctx, cx, cy, maxW, texto, fondo, color, fs) {
+    ctx.save();
+    ctx.font = `900 ${fs}px ${HZ_FONT}`;
+    while (fs > 10 && ctx.measureText(texto).width > maxW - fs) { fs--; ctx.font = `900 ${fs}px ${HZ_FONT}`; }
+    const w = Math.min(maxW, ctx.measureText(texto).width + fs * 1.1), h = fs * 1.55, r = h / 2;
+    ctx.beginPath();
+    ctx.moveTo(cx - w / 2 + r, cy - h / 2); ctx.arcTo(cx + w / 2, cy - h / 2, cx + w / 2, cy + h / 2, r);
+    ctx.arcTo(cx + w / 2, cy + h / 2, cx - w / 2, cy + h / 2, r); ctx.arcTo(cx - w / 2, cy + h / 2, cx - w / 2, cy - h / 2, r);
+    ctx.arcTo(cx - w / 2, cy - h / 2, cx + w / 2, cy - h / 2, r); ctx.closePath();
+    ctx.fillStyle = fondo; ctx.fill();
+    ctx.fillStyle = color; ctx.textAlign = "center"; ctx.textBaseline = "middle";
+    ctx.fillText(texto, cx, cy + fs * 0.05);
+    ctx.restore();
+    return h;
+  }
+  // Qué cambió respecto al horario habitual: «antes LUN · 18:00 · FONTANA P1»
+  function hzAntes(x) {
+    const orig = (hz.trainings[x.key] || []).find(t => String(t.id) === String(x.id));
+    if (!orig) return "";
+    const out = [];
+    if (Number(orig.day) !== x.day) out.push(HZ_DAYS[orig.day - 1].slice(0, 3).toUpperCase());
+    if (hzT2M(orig.start) !== x.s) out.push(orig.start);
+    if (orig.courtId !== x.courtId) {
+      const ci = hzCourtInfo(orig.courtId);
+      if (ci) out.push((ci.venue.name + (ci.venue.courts.length > 1 ? " " + ci.court.name.replace(/pista\s*/i, "P") : "")).toUpperCase());
+    }
+    return out.length ? "antes " + out.join(" · ") : "";
+  }
 
   function hzDrawSchedule(canvas, opts) {
     opts = opts || {};
@@ -6547,7 +6581,13 @@
       cell(x0, tableY, w, hDay, "#a6a6a6");
       cellText(nombresDia[di].toUpperCase() + (opts.dayLabels ? " " + opts.dayLabels[di] : ""), x0, tableY, w, hDay, 46, 800);
       if (opts.dayHits) opts.dayHits.push({ x: x0, y: tableY, w, h: hDay, day: di + 1 });
-      if (opts.diaAnulado && opts.diaAnulado(di + 1)) wkStripes(ctx, [[x0, tableY], [x0 + w, tableY], [x0 + w, tableY + hDay], [x0, tableY + hDay]]);
+      if (opts.diaAnulado && opts.diaAnulado(di + 1)) {
+        // Día anulado entero: cabecera en rojo
+        cell(x0, tableY, w, hDay, HZ_ROJO);
+        const fit = hzFitText(ctx, [{ text: nombresDia[di].toUpperCase() + (opts.dayLabels ? " " + opts.dayLabels[di] : ""), mult: 1, weight: 800 },
+          { text: "ANULADO", mult: 0.7, weight: 900 }], w - 16, hDay - 8, 40, 11);
+        hzDrawLines(ctx, fit, x0 + w / 2, tableY + 4, hDay - 8, "#fff");
+      }
       if (!d.cols.length) {
         cell(x0, tableY + hDay, w, hVen + hCrt, "#cfcfcf");
         cellText("SIN PISTA", x0, tableY + hDay, w, hVen + hCrt, 26, 700);
@@ -6596,7 +6636,7 @@
         // Día anulado entero: también se rayan los huecos libres con pista
         if (opts.diaAnulado && opts.diaAnulado(di + 1)) c.avail.forEach(([a, b]) => {
           const from = Math.max(a, model.rangeStart), to = Math.min(b, model.rangeEnd);
-          if (to > from) wkStripes(ctx, [[x, yOf(from)], [x + colW, yOf(from)], [x + colW, yOf(to)], [x, yOf(to)]]);
+          if (to > from) { ctx.fillStyle = "rgba(240,48,63,0.13)"; ctx.fillRect(x, yOf(from), colW, yOf(to) - yOf(from)); }
         });
       });
       ci += colsPerDay[di];
@@ -6641,14 +6681,31 @@
           parts.push({ text: `(${hzM2T(x.s)}-${hzM2T(x.e)})`, mult: 0.72, weight: 700 });
           if (opts.hits) opts.hits.push({ pts: [[x0, yTL], [x1, yTR], [x1, yBR], [x0, yBL]], key: x.key, day: x.day, sesion: x });
 
-          // Entrenamiento anulado (anulaciones.js): rayas diagonales y sin marca
+          // Entrenamiento anulado (anulaciones.js) o cambiado ese día (otra pista, hora o día)
+          const pts = [[x0, yTL], [x1, yTR], [x1, yBR], [x0, yBL]];
           const anul = opts.anulado ? opts.anulado(x) : false;
-          if (anul) wkStripes(ctx, [[x0, yTL], [x1, yTR], [x1, yBR], [x0, yBL]]);
-          // …y su motivo debajo de la hora (Festivo, Alerta meteorológica…)
           const motivo = anul && opts.motivo ? opts.motivo(x) : "";
+          const camb = !!x.de && !anul;
+          const cintaFs = Math.max(13, Math.min(30, colW * 0.17));
+          const cintaH = cintaFs * 1.55 + 8;
+          if (anul) {
+            // Anulado: casi en blanco, aspa roja de esquina a esquina, borde rojo discontinuo y píldora abajo
+            hzVelo(ctx, pts, "rgba(255,255,255,0.78)");
+            ctx.save(); hzPolyPath(ctx, pts); ctx.clip();
+            ctx.strokeStyle = "rgba(240,48,63,0.55)"; ctx.lineWidth = 7; ctx.lineCap = "round";
+            ctx.beginPath(); ctx.moveTo(x0 + 6, yTL + 6); ctx.lineTo(x1 - 6, yBR - 6);
+            ctx.moveTo(x1 - 6, yTR + 6); ctx.lineTo(x0 + 6, yBL - 6); ctx.stroke();
+            ctx.restore();
+            ctx.save(); hzPolyPath(ctx, pts); ctx.setLineDash([12, 8]); ctx.strokeStyle = HZ_ROJO; ctx.lineWidth = 5; ctx.stroke(); ctx.restore();
+            bBot -= cintaH;
+          } else if (camb) {
+            // Cambiado: borde naranja con resplandor y cinta CAMBIADO abajo con lo de antes
+            hzBordeBrillo(ctx, pts, HZ_NARANJA, 5);
+            bBot -= cintaH;
+            const antes = hzAntes(x);
+            if (antes) parts.push({ text: antes, mult: 0.6, weight: 800 });
+          }
           if (motivo) parts.push({ text: motivo, mult: 0.62, weight: 800 });
-          // Entrenamiento modificado ese día (otra pista, hora o día): se avisa debajo
-          if (x.de && !anul) parts.push({ text: "CAMBIADO", mult: 0.62, weight: 800 });
           if (x.com) parts.push({ text: "💬 COMENTARIO", mult: 0.62, weight: 800 });
 
           // Marca V / X / D (solo en el calendario semanal de la página principal)
@@ -6657,6 +6714,11 @@
           const reserve = markCh && (bBot - bTop) > 2 * mr + 70 ? 2 * mr + 6 : 0;
           const fit = hzFitText(ctx, parts, bW, bBot - bTop - 6 - reserve, 46, 11);
           hzDrawLines(ctx, fit, (x0 + x1) / 2, bTop + 3 + reserve, bBot - bTop - 6 - reserve);
+          if (anul) {
+            hzPildora(ctx, (x0 + x1) / 2, Math.min(yBR, yBL) - 4 - cintaH / 2, colW - 12, "ANULADO", HZ_ROJO, "#fff", cintaFs);
+          } else if (camb) {
+            hzPildora(ctx, (x0 + x1) / 2, Math.min(yBR, yBL) - 4 - cintaH / 2, colW - 12, "CAMBIADO", HZ_NARANJA, "#fff", cintaFs);
+          }
           if (markCh) {
             const bx = reserve ? (x0 + x1) / 2 : x0 + mr + 6;
             const by = reserve ? bTop + 3 + mr : yTL + mr + 4;

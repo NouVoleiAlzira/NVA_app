@@ -1,3 +1,14 @@
 {
- "avisos": []
+ "avisos": [
+  {
+   "id": "amxvs42k43vtz",
+   "v": "9fa8a7615b",
+   "titulo": "Felices fiestas 🎄🥳",
+   "html": "Desde el club <span style=\"color:#FF5900\">Nou Vòlei Alzira </span>les deseamos a todos los integrantes del club y a sus familias unas <span style=\"color:#34C784\">felices fiestas</span>.",
+   "equipos": [],
+   "desde": "2026-12-24",
+   "hasta": "2027-01-06",
+   "imagen": "avisos/amxvs42k43vtz-mxvs42k4.jpg"
+  }
+ ]
 }

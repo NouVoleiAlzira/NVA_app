@@ -421,6 +421,8 @@
     } finally {
       lanzandoPublica = false;
       if (btn) { btn.disabled = false; btn.innerHTML = btn.dataset.txt || btn.innerHTML; }
+      // El texto guardado del botón aún llevaba el número de antes: se vuelve a pintar el contador
+      avisarPendientes();
     }
     nvaAviso(msg);
   };

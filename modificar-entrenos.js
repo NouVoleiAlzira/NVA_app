@@ -52,7 +52,7 @@
       const o = original(team, t.id);
       if (!o) return;
       const de = t.de || f;
-      out.push({ team, id: String(t.id), fecha: f, de, courtId: t.courtId, start: t.start, end: t.end, cambiado: !!t.de, o, clave: team + "|" + de + "|" + t.id });
+      out.push({ team, id: String(t.id), fecha: f, de, courtId: t.courtId, start: t.start, end: t.end, cambiado: !!t.de, partido: !!t.partido, rival: t.rival || "", o, clave: team + "|" + de + "|" + t.id });
     }));
     return out.sort((a, b) => (a.start + a.team) < (b.start + b.team) ? -1 : 1);
   }
@@ -293,7 +293,7 @@
     if (!sel) {
       h = `<h3>✏️ Modificar entrenamientos</h3>
         <p class="ed-txt">Toca en el calendario un entreno, la cabecera de un pabellón o pista, o la de un día.</p>
-        <ul class="ed-ayuda"><li><b>Un entreno</b>: cambiar pista, hora o día, o anularlo.</li>
+        <ul class="ed-ayuda"><li><b>Un entreno</b>: cambiar pista, hora o día, anularlo o marcarlo como partido.</li>
         <li><b>La cabecera de un pabellón o pista</b>: mover o anular todos sus entrenos ese día.</li>
         <li><b>La cabecera de un día</b>: anular o reactivar el día entero.</li></ul>
         <p class="ed-txt">Con − / + o con dos dedos haces zoom. Solo cambia esa semana: el horario habitual no se toca.</p>`;
@@ -313,9 +313,10 @@
     const antes = e.cambiado ? `<div class="ed-antes">Antes: ${esc(e.de !== e.fecha ? fmt(e.de) + " · " : "")}${esc(e.o.start)}–${esc(e.o.end)} · ${esc(lugar(e.o.courtId))}</div>` : "";
     return `<h3>${esc(e.team)}</h3>
       <div class="ed-txt">${esc(fmt(e.fecha))} · ${esc(e.start)}–${esc(e.end)}<br>${esc(lugar(e.courtId))}</div>
-      ${e.cambiado ? '<div class="ed-tag ed-tag-c">✏️ CAMBIADO</div>' : ""}${an ? `<div class="ed-tag ed-tag-a">🚫 ANULADO${mot ? " · " + esc((window.nvaIcoMotivo ? window.nvaIcoMotivo(mot) + " " : "") + mot) : ""}</div>` : ""}${antes}
+      ${e.partido ? `<div class="ed-tag ed-tag-p">🏐 PARTIDO${e.rival ? " · vs " + esc(e.rival) : ""}</div>` : ""}${e.cambiado ? '<div class="ed-tag ed-tag-c">✏️ CAMBIADO</div>' : ""}${an ? `<div class="ed-tag ed-tag-a">🚫 ANULADO${mot ? " · " + esc((window.nvaIcoMotivo ? window.nvaIcoMotivo(mot) + " " : "") + mot) : ""}</div>` : ""}${antes}
       ${com ? `<div class="ed-comentario">💬 ${esc(com)}</div>` : ""}
       ${boton("cambiar", "✏️ Cambiar pista, hora o día", "azul")}
+      ${e.partido ? boton("aEntreno", "🏋️ Volver a ser entrenamiento") + boton("rivalPartido", "🏐 Cambiar el rival") : boton("aPartido", "🏐 Es un partido (no se registra)")}
       ${boton("comentario", com ? "💬 Cambiar el comentario" : "💬 Añadir un comentario")}
       ${com ? boton("quitarComentario", "🗑️ Quitar el comentario") : ""}
       ${e.cambiado ? boton("habitual", "↩ Volver a su horario habitual") : ""}
@@ -489,6 +490,21 @@
       window.nvaGuardarComentariosEntrenos(lista.map(x => ({ team: x.team, date: x.de, id: x.id })), t,
         t ? "💬 Comentario en los entrenos de " + nom + ": «" + t + "» (" + lista.map(x => x.team).join(", ") + ")" : "💬 Comentarios quitados: " + nom);
       panel(); return;
+    }
+    if (a === "aPartido" || a === "rivalPartido") {
+      const t = await nvaPreguntar("El entreno de " + e.team + " del " + fmt(e.fecha) + " (" + e.start + "–" + e.end + ") es un partido: no se pedirá su registro de entrenamiento. Rival (opcional):", e.rival || "", { titulo: "🏐 Es un partido" });
+      if (t == null) return;
+      const rival = String(t).replace(/\s+/g, " ").trim().slice(0, 60);
+      if (a === "rivalPartido" && rival === e.rival) return;
+      sinConexion();
+      window.nvaGuardarComoPartido(e.team, e.de, e.id, { rival },
+        "🏐 Entreno convertido en partido" + (rival ? " (vs " + rival + ")" : "") + ": " + e.team + " · " + fmt(e.fecha) + " " + e.start);
+      pintar(); return;
+    }
+    if (a === "aEntreno") {
+      sinConexion();
+      window.nvaGuardarComoPartido(e.team, e.de, e.id, null, "🏋️ Vuelve a ser entrenamiento: " + e.team + " · " + fmt(e.fecha) + " " + e.start);
+      pintar(); return;
     }
     if (a === "quitarComentario") {
       if (!await nvaConfirmar("¿Quitar el comentario del entreno de " + e.team + " del " + fmt(e.fecha) + "?")) return;

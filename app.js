@@ -4791,6 +4791,7 @@
   function wkMarkFor(x, mon, logSet, now) {
     const d = new Date(mon); d.setDate(mon.getDate() + x.day - 1);
     if (wkAnulado(x.key, wkFmt(d))) return null;
+    if (x.partido) return null;   // ese día es un partido: no se registra como entrenamiento
     if (logSet.has(`${x.key}|${wkFmt(d)}`)) return "V";
     if (window.nvaEquipoDeselec && window.nvaEquipoDeselec(x.key)) return "D";
     const end = new Date(d); end.setHours(Math.floor(x.e / 60), x.e % 60, 0, 0);
@@ -4977,6 +4978,7 @@
     if (!hit) return;
     // Un entrenamiento anulado no se registra: se enseña su ficha con el motivo
     if (wkAnulado(hit.key, hit.date)) wkFichaAnulado(hit);
+    else if (hit.sesion && hit.sesion.partido) wkFichaPartido(hit);
     else wkOpenTraining(hit.key, hit.date);
   }
 
@@ -5008,6 +5010,36 @@
       (com ? `<div class="wk-fa-com">💬 ${escapeHtml(com)}</div>` : "") +
       (info.usuario || cuando ? `<div class="wk-fa-quien">Anulado${info.usuario ? " por " + escapeHtml(info.usuario) : ""}${cuando ? " · " + cuando : ""}</div>` : "");
     window.nvaAviso("", { titulo: "Entrenamiento anulado", nodo, si: "Cerrar" });
+  }
+
+  // Ficha de un entrenamiento que ese día es un partido («Modificar entrenamientos»)
+  function wkFichaPartido(hit) {
+    const x = hit.sesion || {};
+    const team = x.team || (appData.teams || []).find(t => getTeamKey(t) === hit.key) || { name: hit.key };
+    const lp = hzLabelParts(team, hit.key);
+    const nombre = [lp.cat, lp.suf].filter(Boolean).join(" ") || hit.key;
+    const ci = x.courtId ? hzCourtInfo(x.courtId) : null;
+    const campo = ci ? ci.venue.name + (ci.venue.courts.length > 1 ? " · " + ci.court.name : "") : "";
+    const d = new Date(hit.date + "T12:00:00");
+    const dia = ["Domingo", "Lunes", "Martes", "Miércoles", "Jueves", "Viernes", "Sábado"][d.getDay()] + " " + d.getDate() + " de " +
+      ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre"][d.getMonth()];
+    const info = (x.id && window.nvaEntrenoEsPartido && window.nvaEntrenoEsPartido(hit.key, x.de || hit.date, x.id)) || {};
+    const com = x.id && window.nvaComentarioEntreno ? window.nvaComentarioEntreno(hit.key, x.de || hit.date, x.id) : "";
+    let cuando = "";
+    if (info.t) { const t = new Date(info.t); if (!isNaN(t)) cuando = t.getDate() + "/" + (t.getMonth() + 1) + " " + String(t.getHours()).padStart(2, "0") + ":" + String(t.getMinutes()).padStart(2, "0"); }
+    const fila = (etq, val) => val ? `<div class="wk-fa-fila"><span>${etq}</span><b>${escapeHtml(val)}</b></div>` : "";
+    const nodo = document.createElement("div");
+    nodo.className = "wk-fa";
+    nodo.innerHTML =
+      `<div class="wk-fa-equipo" style="--c:${hz.teamColors[hit.key] || "#888"}">${escapeHtml(nombre)}</div>` +
+      fila("Día", dia) +
+      (x.s != null ? fila("Hora", hzM2T(x.s) + " - " + hzM2T(x.e)) : "") +
+      fila("Campo", campo) +
+      fila("Rival", x.rival || info.rival || "") +
+      `<div class="wk-fa-motivo wk-fa-partido">🏐 Es un partido: no se registra como entrenamiento</div>` +
+      (com ? `<div class="wk-fa-com">💬 ${escapeHtml(com)}</div>` : "") +
+      (info.usuario || cuando ? `<div class="wk-fa-quien">Cambiado a partido${info.usuario ? " por " + escapeHtml(info.usuario) : ""}${cuando ? " · " + cuando : ""}</div>` : "");
+    window.nvaAviso("", { titulo: "Partido", nodo, si: "Cerrar" });
   }
 
   // Mantener pulsado un entrenamiento (≈0,6 s) abre la ventana para borrar su registro
@@ -6386,7 +6418,7 @@
         if (!hzCourtInfo(tr.courtId)) return;
         const s = hzT2M(tr.start), e = hzT2M(tr.end), day = Number(tr.day);
         if (!(e > s) || day < 1 || day > 5) return;
-        sessions.push({ key, team, day, courtId: tr.courtId, s, e, id: tr.id, de: de || "" });
+        sessions.push({ key, team, day, courtId: tr.courtId, s, e, id: tr.id, de: de || "", partido: !!tr.partido, rival: tr.rival || "" });
       };
       if (!conCambios) { (hz.trainings[key] || []).forEach(tr => add(tr)); return; }
       for (let d = 1; d <= 5; d++) {
@@ -6503,7 +6535,7 @@
 
 
   // ---------- entrenos anulados / cambiados ----------
-  const HZ_ROJO = "#F0303F", HZ_NARANJA = "#FF5900";
+  const HZ_ROJO = "#F0303F", HZ_NARANJA = "#FF5900", HZ_AZUL = "#1D6FE8";
   function hzPolyPath(ctx, pts) {
     ctx.beginPath(); pts.forEach((p, i) => i ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1])); ctx.closePath();
   }
@@ -6724,6 +6756,7 @@
           const anul = opts.anulado ? opts.anulado(x) : false;
           const motivo = anul && opts.motivo ? opts.motivo(x) : "";
           const camb = !!x.de && !anul;
+          const part = !!x.partido && !anul;
           const cintaFs = Math.max(13, Math.min(30, colW * 0.17));
           const cintaH = cintaFs * 1.55 + 8;
           if (anul) {
@@ -6736,6 +6769,13 @@
             ctx.restore();
             ctx.save(); hzPolyPath(ctx, pts); ctx.setLineDash([12, 8]); ctx.strokeStyle = HZ_ROJO; ctx.lineWidth = 5; ctx.stroke(); ctx.restore();
             bBot -= cintaH;
+          } else if (part) {
+            // Es un partido (no se registra como entrenamiento): borde azul y cinta PARTIDO abajo
+            hzBordeBrillo(ctx, pts, HZ_AZUL, 5);
+            bBot -= cintaH;
+            parts.push({ text: "🏐" + (x.rival ? " vs " + x.rival : " PARTIDO"), mult: 0.62, weight: 800 });
+            const antes = camb ? hzAntes(x) : "";
+            if (antes) parts.push({ text: antes, mult: 0.6, weight: 800 });
           } else if (camb) {
             // Cambiado: borde naranja con resplandor y cinta CAMBIADO abajo con lo de antes
             hzBordeBrillo(ctx, pts, HZ_NARANJA, 5);
@@ -6754,6 +6794,8 @@
           hzDrawLines(ctx, fit, (x0 + x1) / 2, bTop + 3 + reserve, bBot - bTop - 6 - reserve);
           if (anul) {
             hzPildora(ctx, (x0 + x1) / 2, Math.min(yBR, yBL) - 4 - cintaH / 2, colW - 12, "ANULADO", HZ_ROJO, "#fff", cintaFs);
+          } else if (part) {
+            hzPildora(ctx, (x0 + x1) / 2, Math.min(yBR, yBL) - 4 - cintaH / 2, colW - 12, "PARTIDO", HZ_AZUL, "#fff", cintaFs);
           } else if (camb) {
             hzPildora(ctx, (x0 + x1) / 2, Math.min(yBR, yBL) - 4 - cintaH / 2, colW - 12, "CAMBIADO", HZ_NARANJA, "#fff", cintaFs);
           }

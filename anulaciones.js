@@ -35,8 +35,8 @@
   const esc = escapeHtml, b64dec = b64_to_utf8, b64enc = utf8_to_b64;   // de app.js
   function ymd(d) { return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0"); }
   function fmt(f) { const d = new Date(f + "T12:00:00"); return DIAS[(d.getDay() + 6) % 7] + " " + d.getDate() + "/" + (d.getMonth() + 1); }
-  function vacio() { return { entrenos: {}, dias: {}, partidos: {}, equipos: {}, cambios: {}, comentarios: {}, deshechos: [] }; }
-  function norm(d) { d = Object.assign(vacio(), d || {}); ["entrenos", "dias", "partidos", "equipos", "cambios", "comentarios"].forEach(k => { if (typeof d[k] !== "object" || !d[k]) d[k] = {}; }); if (!Array.isArray(d.deshechos)) d.deshechos = []; return d; }
+  function vacio() { return { entrenos: {}, dias: {}, partidos: {}, equipos: {}, cambios: {}, comentarios: {}, comoPartido: {}, deshechos: [] }; }
+  function norm(d) { d = Object.assign(vacio(), d || {}); ["entrenos", "dias", "partidos", "equipos", "cambios", "comentarios", "comoPartido"].forEach(k => { if (typeof d[k] !== "object" || !d[k]) d[k] = {}; }); if (!Array.isArray(d.deshechos)) d.deshechos = []; return d; }
 
   let datos = norm(lsGet(LS, null));
   const pkey = (team, date, rival) => team + "|" + date + "|" + (rival || "");
@@ -74,17 +74,37 @@
     const dow = (new Date(fecha + "T12:00:00").getDay() + 6) % 7 + 1;
     const out = [];
     (lista || []).forEach(t => {
-      if (Number(t.day) === dow && !datos.cambios[ckey(team, fecha, t.id)]) out.push(Object.assign({}, t, { de: "" }));
+      if (Number(t.day) === dow && !datos.cambios[ckey(team, fecha, t.id)]) out.push(conPartido(Object.assign({}, t, { de: "" }), team, fecha));
     });
     Object.keys(datos.cambios).forEach(k => {
       const c = datos.cambios[k];
       if (!c || c.fecha !== fecha) return;
       const p = k.split("|"), id = p.pop(), de = p.pop(), eq = p.join("|");
       if (eq !== team || !(lista || []).some(t => String(t.id) === id)) return;
-      out.push({ id, day: dow, courtId: c.courtId, start: c.start, end: c.end, de });
+      out.push(conPartido({ id, day: dow, courtId: c.courtId, start: c.start, end: c.end, de }, team, de));
     });
     return out.sort((a, b) => a.start < b.start ? -1 : a.start > b.start ? 1 : 0);
   };
+  // Entrenamientos (y partidos) que se registran como entrenamiento: sin los que son partido
+  window.nvaEntrenosARegistrar = (team, fecha, lista) => window.nvaEntrenosDelDia(team, fecha, lista).filter(t => !t.partido);
+
+  // ---------- Entrenamiento que es un partido ----------
+  // comoPartido["equipo|aaaa-mm-dd|idEntreno"] = { rival, t, usuario }: ese día, a esa
+  // hora, el equipo juega un partido (amistoso, torneo…) y no entrena. No se pide su
+  // registro de entrenamiento. La fecha es la original del entreno (como en `cambios`).
+  function conPartido(t, team, de) {
+    const p = datos.comoPartido[ckey(team, de || t.de, t.id)];
+    if (p) { t.partido = true; t.rival = p.rival || ""; }
+    return t;
+  }
+  window.nvaEntrenoEsPartido = (team, date, id) => datos.comoPartido[ckey(team, date, id)] || null;
+  // Lo convierte en partido (valor = { rival }) o vuelve a ser entrenamiento (null)
+  window.nvaGuardarComoPartido = function (team, date, id, valor, texto) {
+    const previo = datos.comoPartido[ckey(team, date, id)];
+    aplicar({ tipo: "comoPartido", team, date, id, valor: valor ? { rival: String(valor.rival || "").replace(/\s+/g, " ").trim().slice(0, 60) } : null });
+    anotar(texto, { tipo: "comoPartido", team, date, id, valor: previo ? { rival: previo.rival || "" } : null });
+  };
+
   // Guarda (valor) o quita (null) el cambio de un entrenamiento y lo apunta en el Historial
   window.nvaGuardarCambioEntreno = function (team, date, id, valor, texto) {
     const previo = datos.cambios[ckey(team, date, id)] || null;
@@ -204,6 +224,7 @@
       else if (op.tipo === "dia") { if (op.anular) d.dias[op.date] = q; else delete d.dias[op.date]; }
       else if (op.tipo === "equipo") { if (op.anular) d.equipos[op.team] = q; else delete d.equipos[op.team]; }
       else if (op.tipo === "cambio") { const k = ckey(op.team, op.date, op.id); if (op.valor) d.cambios[k] = Object.assign({}, op.valor, { t: q.t, usuario: q.usuario }); else delete d.cambios[k]; }
+      else if (op.tipo === "comoPartido") { const k = ckey(op.team, op.date, op.id); if (op.valor) d.comoPartido[k] = { rival: op.valor.rival || "", t: q.t, usuario: q.usuario }; else delete d.comoPartido[k]; }
       else if (op.tipo === "comentario") { const k = ckey(op.team, op.date, op.id); if (op.valor) d.comentarios[k] = { texto: op.valor, t: q.t, usuario: q.usuario }; else delete d.comentarios[k]; }
       else if (op.tipo === "partido") { const k = pkey(op.team, op.date, op.rival); if (op.anular) d.partidos[k] = Object.assign({ equipo: op.equipo || op.team }, q); else delete d.partidos[k]; }
     });

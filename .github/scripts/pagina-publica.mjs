@@ -297,7 +297,7 @@ async function main() {
   const pistas = {};
   (hz.venues || []).forEach(v => (v.courts || []).forEach(c => { pistas[c.id] = String(v.name || "").trim() + ((v.courts || []).length > 1 && c.name ? " · " + String(c.name).trim() : ""); }));
 
-  const anulEntrenos = anul.entrenos || {}, anulDias = anul.dias || {}, anulPartidos = anul.partidos || {}, anulCambios = anul.cambios || {}, anulComentarios = anul.comentarios || {};
+  const anulEntrenos = anul.entrenos || {}, anulDias = anul.dias || {}, anulPartidos = anul.partidos || {}, anulCambios = anul.cambios || {}, anulComentarios = anul.comentarios || {}, anulComoPartido = anul.comoPartido || {};
   const desde = sumarDias(hoy, -14), hasta = sumarDias(hoy, 70);
 
   // Datos publicados la vez anterior: si un PDF no se puede leer, se mantiene su clasificación
@@ -368,6 +368,16 @@ async function main() {
       if ((de < desde && fNueva < desde) || (de > hasta && fNueva > hasta)) return;
       comentarios.push({ de, deIni: o.start, texto });
     });
+    // Entrenos que ese día son un partido («Modificar entrenamientos» › 🏐): { de, deIni, rival }
+    const comoPartido = [];
+    Object.keys(anulComoPartido).forEach(k => {
+      const p = k.split("|"), idT = p.pop(), de = p.pop(), eqK = p.join("|"), c = anulComoPartido[k] || {};
+      const o = ((hz.trainings || {})[key] || []).find(t => String(t.id) === idT);
+      if (eqK !== key || !o) return;
+      const fNueva = (anulCambios[k] || {}).fecha || de;
+      if ((de < desde && fNueva < desde) || (de > hasta && fNueva > hasta)) return;
+      comoPartido.push({ de, deIni: o.start, rival: String(c.rival || "").replace(/\s+/g, " ").trim().slice(0, 60) });
+    });
     const anulados = {};
     Object.keys(anulDias).forEach(f => { if (f >= desde && f <= hasta) anulados[f] = motivoPublico((anulDias[f] || {}).motivo); });
     Object.keys(anulEntrenos).forEach(k => {
@@ -398,7 +408,7 @@ async function main() {
     equipos.push({
       id, nombre, categoria,
       escudo: fichaNva ? await escudo(fichaNva.escudo) : "",
-      partidos, clasificacion: clasif, cuadrante: cuad, entrenos, anulados, cambios, comentarios
+      partidos, clasificacion: clasif, cuadrante: cuad, entrenos, anulados, cambios, comentarios, comoPartido
     });
   }
 

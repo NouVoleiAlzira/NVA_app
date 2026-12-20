@@ -304,7 +304,7 @@ body.visor-abierto{overflow:hidden}
   // ---------- Avisos de cambios (selector de equipo y pestañas en rojo) ----------
   //  Por semanas, como la ventana «Avisos de tu equipo» (Vic, 2026-12-20); los días ya pasados no cuentan:
   //  · Entrenos: semana de sábado a viernes. Entreno cambiado (por su fecha de antes o la nueva)
-  //    o anulado —salvo los festivos— un día que el equipo entrena, entre hoy y el viernes.
+  //    o anulado (también por festivo) un día que el equipo entrena, entre hoy y el viernes.
   //  · Partidos: semana de lunes a domingo. Partido sin jugar anulado o cambiado de fecha, hora
   //    o pabellón (por su fecha de antes o la nueva), entre hoy y el domingo.
   const DIAS_AVISO = 7;
@@ -321,8 +321,8 @@ body.visor-abierto{overflow:hidden}
     && ((p.cambio.antes.fecha && p.cambio.antes.fecha !== p.fecha) || (p.cambio.antes.hora && p.cambio.antes.hora !== p.hora) || campoCambiado(p.cambio.antes.campo, p.campo));
   function avisos(eq) {
     const a = avisosDe(eq), h = hoy();
-    // Sin los comentarios (💬) ni los festivos: solo cambios y anulaciones
-    const ent = a.ent.filter(x => x.tipo === "cambio" || (x.tipo === "anulado" && eq.anulados[x.f] !== "Festivo")).map(x => x.dia).sort();
+    // Sin los comentarios (💬): cambios y anulaciones, festivos incluidos (Vic, 2026-12-20)
+    const ent = a.ent.filter(x => x.tipo === "cambio" || x.tipo === "anulado").map(x => x.dia).sort();
     return { entreno: ent[0] || "", partido: a.par.length > 0 };
   }
   function avisoHtml(eq) {

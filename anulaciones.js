@@ -51,6 +51,11 @@
     const e = datos.entrenos[team + "|" + date], d = datos.dias[date];
     return (e && e.motivo) || (d && d.motivo) || "";
   };
+  // Quién y cuándo anuló un entrenamiento (el suyo o el día entero), con su motivo
+  window.nvaInfoAnulacion = (team, date) => {
+    const e = datos.entrenos[team + "|" + date], d = datos.dias[date], x = e || d;
+    return x ? { motivo: x.motivo || "", usuario: x.usuario || "", t: x.t || "", diaEntero: !e } : null;
+  };
   // Partidos anulados entre dos fechas (aaaa-mm-dd), con su motivo
   window.nvaPartidosAnulados = (desde, hasta) => Object.keys(datos.partidos).map(k => {
     const [team, date, rival] = k.split("|");

@@ -4952,7 +4952,7 @@
     for (let i = wkHits.length - 1; i >= 0; i--) {
       if (wkPointInPoly(px, py, wkHits[i].pts)) {
         const d = new Date(wkShownMonday); d.setDate(d.getDate() + wkHits[i].day - 1);
-        return { key: wkHits[i].key, date: wkFmt(d) };
+        return { key: wkHits[i].key, date: wkFmt(d), sesion: wkHits[i].sesion };
       }
     }
     return null;
@@ -4974,7 +4974,40 @@
       return;
     }
     const hit = wkHitFromPoint(ev.clientX, ev.clientY);
-    if (hit) wkOpenTraining(hit.key, hit.date);
+    if (!hit) return;
+    // Un entrenamiento anulado no se registra: se enseña su ficha con el motivo
+    if (wkAnulado(hit.key, hit.date)) wkFichaAnulado(hit);
+    else wkOpenTraining(hit.key, hit.date);
+  }
+
+  // Ficha de un entrenamiento anulado: equipo, día, hora, campo, motivo y quién lo anuló
+  function wkFichaAnulado(hit) {
+    const x = hit.sesion || {};
+    const team = x.team || (appData.teams || []).find(t => getTeamKey(t) === hit.key) || { name: hit.key };
+    const lp = hzLabelParts(team, hit.key);
+    const nombre = [lp.cat, lp.suf].filter(Boolean).join(" ") || hit.key;
+    const ci = x.courtId ? hzCourtInfo(x.courtId) : null;
+    const campo = ci ? ci.venue.name + (ci.venue.courts.length > 1 ? " · " + ci.court.name : "") : "";
+    const d = new Date(hit.date + "T12:00:00");
+    const dia = ["Domingo", "Lunes", "Martes", "Miércoles", "Jueves", "Viernes", "Sábado"][d.getDay()] + " " + d.getDate() + " de " +
+      ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre"][d.getMonth()];
+    const info = (window.nvaInfoAnulacion && window.nvaInfoAnulacion(hit.key, hit.date)) || {};
+    const ico = info.motivo && window.nvaIcoMotivo ? window.nvaIcoMotivo(info.motivo) : "";
+    const com = x.id && window.nvaComentarioEntreno ? window.nvaComentarioEntreno(hit.key, x.de || hit.date, x.id) : "";
+    let cuando = "";
+    if (info.t) { const t = new Date(info.t); if (!isNaN(t)) cuando = t.getDate() + "/" + (t.getMonth() + 1) + " " + String(t.getHours()).padStart(2, "0") + ":" + String(t.getMinutes()).padStart(2, "0"); }
+    const fila = (etq, val) => val ? `<div class="wk-fa-fila"><span>${etq}</span><b>${escapeHtml(val)}</b></div>` : "";
+    const nodo = document.createElement("div");
+    nodo.className = "wk-fa";
+    nodo.innerHTML =
+      `<div class="wk-fa-equipo" style="--c:${hz.teamColors[hit.key] || "#888"}">${escapeHtml(nombre)}</div>` +
+      fila("Día", dia) +
+      (x.s != null ? fila("Hora", hzM2T(x.s) + " - " + hzM2T(x.e)) : "") +
+      fila("Campo", campo) +
+      `<div class="wk-fa-motivo">${ico ? ico + " " : "🚫 "}${escapeHtml(info.motivo || "Sin motivo indicado")}${info.diaEntero ? "<small>Todo el día anulado</small>" : ""}</div>` +
+      (com ? `<div class="wk-fa-com">💬 ${escapeHtml(com)}</div>` : "") +
+      (info.usuario || cuando ? `<div class="wk-fa-quien">Anulado${info.usuario ? " por " + escapeHtml(info.usuario) : ""}${cuando ? " · " + cuando : ""}</div>` : "");
+    window.nvaAviso("", { titulo: "Entrenamiento anulado", nodo, si: "Cerrar" });
   }
 
   // Mantener pulsado un entrenamiento (≈0,6 s) abre la ventana para borrar su registro
@@ -6566,10 +6599,12 @@
       ctx.fillStyle = fill; ctx.fillRect(x, y, w, h);
       ctx.strokeStyle = "#000"; ctx.lineWidth = 2; ctx.strokeRect(x, y, w, h);
     };
-    const cellText = (txt, x, y, w, h, maxFs, weight) => {
+    const cellText = (txt, x, y, w, h, maxFs, weight, color) => {
       const fit = hzFitText(ctx, [{ text: txt, mult: 1, weight: weight || 800 }], w - 16, h - 8, maxFs, 12);
-      hzDrawLines(ctx, fit, x + w / 2, y + 4, h - 8);
+      hzDrawLines(ctx, fit, x + w / 2, y + 4, h - 8, color);
     };
+    // Campo (pista) con todos sus entrenamientos de ese día anulados: cabecera en rojo, como el día
+    const colAnulada = c => !!opts.anulado && c.sessions.length > 0 && c.sessions.every(x => opts.anulado(x));
 
     // Cabeceras
     cell(tableX, tableY, timeW, headH, "#a6a6a6");
@@ -6600,17 +6635,20 @@
           const gx = x0 + k * colW, gw = (j - k + 1) * colW, venue = d.cols[k].venue;
           // Cabeceras tocables («Modificar entrenamientos»): pabellón entero o una pista
           const grupo = d.cols.slice(k, j + 1).map(c => c.court.id);
+          const pistasAnuladas = d.cols.slice(k, j + 1).map(colAnulada);
+          const todoAnulado = pistasAnuladas.every(Boolean);
           if (venue.courts.length === 1) {
-            cell(gx, tableY + hDay, gw, hVen + hCrt, "#c6c6c6");
-            cellText(venue.name.toUpperCase(), gx, tableY + hDay, gw, hVen + hCrt, 34, 800);
+            cell(gx, tableY + hDay, gw, hVen + hCrt, todoAnulado ? HZ_ROJO : "#c6c6c6");
+            cellText(venue.name.toUpperCase(), gx, tableY + hDay, gw, hVen + hCrt, 34, 800, todoAnulado ? "#fff" : null);
             if (opts.courtHits) opts.courtHits.push({ x: gx, y: tableY + hDay, w: gw, h: hVen + hCrt, day: di + 1, courts: grupo, nombre: venue.name });
           } else {
-            cell(gx, tableY + hDay, gw, hVen, "#c6c6c6");
-            cellText(venue.name.toUpperCase(), gx, tableY + hDay, gw, hVen, 32, 800);
+            cell(gx, tableY + hDay, gw, hVen, todoAnulado ? HZ_ROJO : "#c6c6c6");
+            cellText(venue.name.toUpperCase(), gx, tableY + hDay, gw, hVen, 32, 800, todoAnulado ? "#fff" : null);
             if (opts.courtHits) opts.courtHits.push({ x: gx, y: tableY + hDay, w: gw, h: hVen, day: di + 1, courts: grupo, nombre: venue.name + (grupo.length > 1 ? " (todas las pistas)" : "") });
             for (let q = k; q <= j; q++) {
-              cell(x0 + q * colW, tableY + hDay + hVen, colW, hCrt, "#dedede");
-              cellText(d.cols[q].court.name.toUpperCase(), x0 + q * colW, tableY + hDay + hVen, colW, hCrt, 28, 700);
+              const an = pistasAnuladas[q - k];
+              cell(x0 + q * colW, tableY + hDay + hVen, colW, hCrt, an ? HZ_ROJO : "#dedede");
+              cellText(d.cols[q].court.name.toUpperCase(), x0 + q * colW, tableY + hDay + hVen, colW, hCrt, 28, an ? 800 : 700, an ? "#fff" : null);
               if (opts.courtHits) opts.courtHits.push({ x: x0 + q * colW, y: tableY + hDay + hVen, w: colW, h: hCrt, day: di + 1, courts: [d.cols[q].court.id], nombre: venue.name + " · " + d.cols[q].court.name });
             }
           }
@@ -6633,8 +6671,8 @@
         };
         c.avail.forEach(([a, b]) => { if (a > cursor) gray(cursor, a); cursor = Math.max(cursor, b); });
         if (cursor < model.rangeEnd) gray(cursor, model.rangeEnd);
-        // Día anulado entero: también se rayan los huecos libres con pista
-        if (opts.diaAnulado && opts.diaAnulado(di + 1)) c.avail.forEach(([a, b]) => {
+        // Día o campo anulado entero: los huecos libres con pista, en rojo claro
+        if ((opts.diaAnulado && opts.diaAnulado(di + 1)) || colAnulada(c)) c.avail.forEach(([a, b]) => {
           const from = Math.max(a, model.rangeStart), to = Math.min(b, model.rangeEnd);
           if (to > from) { ctx.fillStyle = "rgba(240,48,63,0.13)"; ctx.fillRect(x, yOf(from), colW, yOf(to) - yOf(from)); }
         });

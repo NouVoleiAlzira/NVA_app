@@ -52,6 +52,31 @@ main{padding:14px 16px 40px;max-width:560px;margin:0 auto}
 .opc.club{border-bottom:1px solid var(--borde);border-radius:12px 12px 0 0;margin-bottom:4px}
 .opc .cat{color:var(--txt-2);font-weight:600}
 .opc .nomb{display:flex;flex-direction:column;align-items:flex-start;gap:4px;min-width:0}
+.club-ico{width:26px;height:26px;flex:none;object-fit:contain;filter:drop-shadow(0 1px 2px rgba(0,0,0,.5))}
+.sel-btn .club-ico{width:24px;height:24px;vertical-align:-5px;margin-right:6px}
+.fila-eq{display:flex;align-items:center;gap:4px}
+.fila-eq .opc{flex:1;min-width:0}
+.fav{flex:none;width:44px;height:44px;border-radius:12px;border:0;background:none;display:grid;place-items:center;font-size:1.6rem;line-height:1;color:rgba(233,238,250,.4);cursor:pointer;transition:transform .15s,color .15s}
+.fav:hover{background:var(--fila);color:rgba(233,238,250,.7)}
+.fav.on{color:var(--balon);text-shadow:0 0 12px rgba(245,197,24,.55)}
+.fav:active{transform:scale(.85)}
+.fav:focus-visible{outline:none;box-shadow:0 0 0 3px rgba(245,197,24,.45)}
+.sel-btn .es-fav{color:var(--balon);margin-right:6px}
+.fav-ayuda{color:var(--txt-2);font-size:.78rem;text-align:center;margin:6px 4px 2px}
+.avisos-fondo{position:fixed;inset:0;z-index:30;background:rgba(4,9,28,.72);display:flex;align-items:center;justify-content:center;padding:16px}
+.avisos-win{width:min(460px,100%);max-height:calc(100vh - 32px);overflow-y:auto;overscroll-behavior:contain;background:var(--win);border:1px solid var(--borde);border-radius:20px;padding:18px 16px 16px;box-shadow:0 30px 80px -20px rgba(0,0,0,.9),inset 0 1px 0 rgba(255,255,255,.08)}
+.avisos-win h2{font-family:BC,"Arial Narrow",sans-serif;font-style:italic;font-weight:800;font-size:1.4rem;line-height:1.1;margin:0;text-transform:uppercase}
+.avisos-win .quien{color:var(--balon);font-weight:800;margin:4px 0 12px}
+.avisos-win h3{font-size:.85rem;font-weight:800;color:var(--txt-2);text-transform:uppercase;letter-spacing:.04em;margin:14px 0 6px}
+.avisos-win h3 small{font-weight:600;text-transform:none;letter-spacing:0}
+.av-item{background:var(--fila);border:1px solid var(--borde);border-left:4px solid #FF5900;border-radius:12px;padding:8px 10px;margin-bottom:6px;font-size:.92rem;line-height:1.35}
+.av-item.rojo{border-left-color:#F0303F}
+.av-item.azul{border-left-color:#3B82F6}
+.av-item b{display:block;font-size:.98rem}
+.av-item .nuevo{display:inline-block;margin-left:6px;padding:0 7px;border-radius:999px;background:#FF5900;color:#fff;font-size:.7rem;font-weight:800;vertical-align:2px}
+.av-item .det{color:var(--txt-2);overflow-wrap:anywhere}
+.avisos-win .btns{margin-top:14px;grid-template-columns:repeat(auto-fit,minmax(130px,1fr))}
+.avisos-win .btns .b-wa{grid-column:1/-1}
 .aviso-eq{display:inline-flex;align-items:center;gap:5px;padding:2px 9px;border-radius:999px;background:#FF5900;color:#fff;font-weight:800;font-size:.78rem;letter-spacing:.01em;line-height:1.5;box-shadow:0 0 0 0 rgba(255,89,0,.6);animation:latido 2s ease-out infinite}
 .sel-btn .aviso-eq{margin-top:4px;font-size:.74rem;animation:none}
 .sel-btn .punto{width:10px;height:10px;border-radius:50%;background:#FF5900;flex:none;box-shadow:0 0 0 3px rgba(255,89,0,.3)}
@@ -228,6 +253,8 @@ body.visor-abierto{overflow:hidden}
   const guardar = (k, v) => { try { localStorage.setItem(k, v); } catch (e) {} };
 
   let datos = null, sel = [], tab = "partidos", abierto = false;
+  const FAVORITO = "NVA_PUBLICA_FAVORITO", VISTOS = "NVA_PUBLICA_AVISOS_VISTOS";
+  let favorito = leer(FAVORITO) || "";
   let semana = 0;   // Entrenos: 0 = esta semana, 1 = la siguiente… (hasta MAX_SEMANAS)
   const MAX_SEMANAS = 8;   // el workflow publica las anulaciones de los próximos 70 días
 
@@ -452,7 +479,7 @@ body.visor-abierto{overflow:hidden}
     };
     const fila = x => `<button type="button" class="p" data-equipo="${esc(x.eq.id)}">${filaPartido(x.eq, x.p, true)}</button>`;
     const ahora = de(sab, dom), antes = de(sabA, domA).filter(x => x.p.res || x.p.anulado);
-    return `<div class="card"><div class="et"><span class="ico">⭐</span>Este fin de semana</div>
+    return `<div class="card"><div class="et"><span class="ico">📅</span>Este fin de semana</div>
         ${ahora.length ? ahora.map(fila).join("") : `<p class="vacio">No hay partidos del club este fin de semana.</p>`}</div>
       <div class="card"><div class="et"><span class="ico">🏆</span>Resultados del finde pasado</div>
         ${antes.length ? antes.map(fila).join("") : `<p class="vacio">No hay resultados del fin de semana pasado.</p>`}
@@ -494,29 +521,116 @@ body.visor-abierto{overflow:hidden}
   // Suscripción: enlace fijo que el calendario del móvil u Outlook revisa solo (ventana con los pasos en ../suscribir-calendario.js)
   const urlIcs = archivo => new URL("ics/" + archivo, location.href).href;
   function suscribir(eq) {   // en la ventana se marcan los equipos que se quieran; sale marcado el que se está viendo
-    const cals = [{ id: "todo-el-club", nombre: "⭐ Todo el club", url: urlIcs("todo-el-club.ics") }]
+    const cals = [{ id: "todo-el-club", nombre: "🏐 Todo el club", url: urlIcs("todo-el-club.ics") }]
       .concat(datos.equipos.map(e => ({ id: e.id, nombre: `${e.nombre} · ${e.categoria}`, url: urlIcs(e.id + ".ics") })));
     const marcado = eq ? eq.id : "todo-el-club";
     if (window.nvaSuscribirCalendario) window.nvaSuscribirCalendario({ calendarios: cals, elegidos: [marcado] });
     else location.href = cals.find(c => c.id === marcado).url.replace(/^https?:/, "webcal:");
   }
 
+  // ---------- Ventana de avisos del equipo favorito (al abrir la página) ----------
+  //  · Entrenos: de sábado a viernes (el sábado empieza la semana siguiente).
+  //  · Partidos: de lunes a domingo (la semana en curso).
+  //  Solo se enseña cuando hay algo que no se ha visto en este móvil; lo visto se guarda.
+  function semanaEntrenos() { const d = fecha(hoy()), s = sumar(hoy(), -((d.getDay() + 1) % 7)); return [s, sumar(s, 6)]; }
+  function semanaPartidos() { const d = fecha(hoy()), l = sumar(hoy(), -((d.getDay() + 6) % 7)); return [l, sumar(l, 6)]; }
+  const hora = (ini, fin) => ini ? esc(ini) + (fin ? " - " + esc(fin) : "") : "";
+  function avisosDe(eq) {
+    const h = hoy(), [sE, fE] = semanaEntrenos(), [lP, dP] = semanaPartidos();
+    const enE = f => !!f && f >= h && f >= sE && f <= fE, enP = f => !!f && f >= h && f >= lP && f <= dP;
+    const ent = [], par = [];
+    (eq.cambios || []).filter(c => enE(c.de) || enE(c.fecha)).forEach(c => {
+      const t = eq.entrenos.find(x => x.dia === fecha(c.de).getDay() && x.ini === c.deIni) || {};
+      ent.push({ f: c.fecha < c.de ? c.fecha : c.de, color: "", k: `ce|${c.de}|${c.deIni}|${c.fecha}|${c.ini}|${c.fin}|${c.lugar}`,
+        tit: `⚠️ Entreno cambiado · ${largo(c.fecha)}`,
+        det: `Ahora: ${hora(c.ini, c.fin)}${c.lugar ? " · " + esc(c.lugar) : ""}<br>Antes: ${esc(corto(c.de))} ${hora(c.deIni, t.fin)}${t.lugar ? " · " + esc(t.lugar) : ""}` });
+    });
+    Object.keys(eq.anulados || {}).filter(f => enE(f) && eq.entrenos.some(t => t.dia === fecha(f).getDay())).forEach(f => {
+      ent.push({ f, color: "rojo", k: `ae|${f}|${eq.anulados[f]}`, tit: `🚫 Sin entreno · ${largo(f)}`, det: motivo(eq.anulados[f]) });
+    });
+    (eq.comentarios || []).forEach(cm => {
+      const c = (eq.cambios || []).find(x => x.de === cm.de && x.deIni === cm.deIni), f = c ? c.fecha : cm.de;
+      if (!enE(f)) return;
+      ent.push({ f, color: "azul", k: `me|${cm.de}|${cm.deIni}|${cm.texto}`, tit: `💬 Entreno del ${largo(f)}${cm.deIni ? " · " + esc(c ? c.ini : cm.deIni) : ""}`, det: esc(cm.texto) });
+    });
+    eq.partidos.filter(p => !p.res && (enP(p.fecha) || (p.cambio && enP(p.cambio.antes.fecha)))).forEach(p => {
+      const contra = `${esc(p.local)} - ${esc(p.visitante)}`;
+      if (p.anulado) par.push({ f: p.fecha, color: "rojo", k: `ap|${p.fecha}|${p.local}|${p.visitante}|${p.anulado}`, tit: `🚫 Partido anulado · ${largo(p.fecha)}`, det: `${contra}<br>${motivo(p.anulado)}` });
+      else if (partidoCambiado(p)) {
+        const a = p.cambio.antes, q = [];
+        if (a.fecha && a.fecha !== p.fecha) q.push(corto(a.fecha));
+        if (a.hora && a.hora !== p.hora) q.push(a.hora);
+        if (campoCambiado(a.campo, p.campo)) q.push(a.campo);
+        par.push({ f: p.fecha, color: "", k: `cp|${p.local}|${p.visitante}|${p.fecha}|${p.hora}|${pabellon(p.campo)}`, tit: `🔄 Partido cambiado · ${largo(p.fecha)}`,
+          det: `${contra}<br>Ahora: ${p.hora ? esc(p.hora) : "hora por confirmar"}${p.campo ? " · " + esc(p.campo) : ""}${q.length ? "<br>Antes: " + esc(q.join(" · ")) : ""}` });
+      }
+    });
+    const orden = (a, b) => a.f.localeCompare(b.f);
+    return { ent: ent.sort(orden), par: par.sort(orden), sE, fE, lP, dP };
+  }
+  function leerVistos(id) {
+    try { const v = JSON.parse(leer(VISTOS) || "{}"); return v && v.equipo === id && Array.isArray(v.claves) ? v.claves : []; } catch (e) { return []; }
+  }
+  let avisosEnHistorial = false;
+  function avisosFavorito() {
+    const eq = datos.equipos.find(e => e.id === favorito);
+    if (!eq) return;
+    const a = avisosDe(eq), todos = a.ent.concat(a.par), vistos = leerVistos(eq.id);
+    // Se guardan las claves de los avisos de ahora: lo que ya no está deja de contar
+    guardar(VISTOS, JSON.stringify({ equipo: eq.id, claves: todos.map(x => x.k) }));
+    if (!todos.some(x => vistos.indexOf(x.k) === -1)) return;   // nada nuevo: no sale la ventana
+    const dm = f => `${fecha(f).getDate()}/${fecha(f).getMonth() + 1}`;
+    const item = x => `<div class="av-item ${x.color}"><b>${x.tit}${vistos.indexOf(x.k) === -1 ? `<span class="nuevo">NUEVO</span>` : ""}</b><div class="det">${x.det}</div></div>`;
+    const caja = document.createElement("div");
+    caja.className = "avisos-fondo"; caja.id = "avisosFav";
+    caja.innerHTML = `<div class="avisos-win" role="dialog" aria-modal="true" aria-labelledby="avisosTit">
+        <h2 id="avisosTit">⚠️ Avisos de tu equipo</h2>
+        <div class="quien">★ ${esc(eq.nombre)} · ${esc(eq.categoria)}</div>
+        ${a.ent.length ? `<h3>🗓️ Entrenos <small>(sáb ${dm(a.sE)} - vie ${dm(a.fE)})</small></h3>${a.ent.map(item).join("")}` : ""}
+        ${a.par.length ? `<h3>🏐 Partidos <small>(lun ${dm(a.lP)} - dom ${dm(a.dP)})</small></h3>${a.par.map(item).join("")}` : ""}
+        <div class="btns">
+          ${a.ent.length ? `<button type="button" class="btn b-azul" data-accion="avisos-ver" data-tab="entrenos" data-fecha="${esc(a.ent[0].f)}">🗓️ Ver entrenos</button>` : ""}
+          ${a.par.length ? `<button type="button" class="btn b-azul" data-accion="avisos-ver" data-tab="partidos">🏐 Ver partidos</button>` : ""}
+          <button type="button" class="btn b-wa" data-accion="avisos-cerrar">Entendido</button>
+        </div></div>`;
+    caja.addEventListener("click", e => { if (e.target === caja) cerrarAvisos(false); });
+    document.body.appendChild(caja); document.body.classList.add("visor-abierto");
+    // El botón «atrás» del móvil cierra la ventana y no la página
+    try { history.pushState({ avisos: 1 }, ""); avisosEnHistorial = true; } catch (e) {}
+    const b = caja.querySelector('[data-accion="avisos-cerrar"]'); if (b) b.focus();
+  }
+  function cerrarAvisos(desdeAtras) {
+    const caja = document.getElementById("avisosFav");
+    if (!caja) return;
+    caja.remove(); document.body.classList.remove("visor-abierto");
+    if (avisosEnHistorial && !desdeAtras) history.back();
+    avisosEnHistorial = false;
+  }
+  window.addEventListener("popstate", () => cerrarAvisos(true));
+  function irA(t, f) {
+    tab = t === "entrenos" ? "entrenos" : "partidos";
+    semana = tab === "entrenos" && f ? Math.max(0, Math.min(MAX_SEMANAS, Math.floor(Math.round((fecha(f) - fecha(lunesSemana())) / 864e5) / 7))) : 0;
+    pintar(); window.scrollTo({ top: 0 });
+  }
+
   // ---------- Pintado ----------
   const elegidos = () => sel.map(id => datos.equipos.find(e => e.id === id)).filter(Boolean);
   function pintarSelector() {
     const eqs = elegidos();
-    const txt = !eqs.length ? "⭐ Todo el club" : `${eqs[0].nombre} · ${eqs[0].categoria}`;
+    const txt = !eqs.length ? `<img class="club-ico" src="../LOGOs/LOGO%20NVA.png" alt="">Todo el club` : `${eqs[0].id === favorito ? `<span class="es-fav" aria-label="Favorito">★</span>` : ""}${esc(eqs[0].nombre)} · ${esc(eqs[0].categoria)}`;
     const conAviso = datos.equipos.filter(e => avisoHtml(e)).length;
     // Cerrado: el aviso del equipo elegido; con «Todo el club», cuántos equipos tienen cambios
     const avisoSel = eqs.length ? avisoHtml(eqs[0]) : conAviso ? `<span class="aviso-eq">⚠️ ${conAviso === 1 ? "1 equipo con cambios" : conAviso + " equipos con cambios"}</span>` : "";
     const otros = eqs.length && !avisoSel && conAviso;
     document.getElementById("selector").innerHTML = `
       <button type="button" class="sel-btn" aria-haspopup="true" aria-expanded="${abierto}" data-accion="abrir"${otros ? ` title="Hay cambios en otros equipos"` : ""}>
-        <span class="txt"><small>Equipo</small>${esc(txt)}${avisoSel ? `<br>${avisoSel}` : ""}</span>${otros ? `<span class="punto" aria-label="Hay cambios en otros equipos"></span>` : ""}<span class="flecha" aria-hidden="true">▼</span></button>
+        <span class="txt"><small>Equipo</small>${txt}${avisoSel ? `<br>${avisoSel}` : ""}</span>${otros ? `<span class="punto" aria-label="Hay cambios en otros equipos"></span>` : ""}<span class="flecha" aria-hidden="true">▼</span></button>
       <div class="sel-panel" ${abierto ? "" : "hidden"} role="radiogroup" aria-label="Elige un equipo">
-        <button type="button" class="opc club${eqs.length ? "" : " on"}" role="radio" aria-checked="${!eqs.length}" data-accion="club"><span class="caja"></span>⭐ Todo el club</button>
-        ${datos.equipos.map(e => { const on = sel.indexOf(e.id) !== -1;
-          return `<button type="button" class="opc${on ? " on" : ""}" role="radio" aria-checked="${on}" data-accion="equipo" data-id="${esc(e.id)}"><span class="caja"></span><span class="nomb"><span>${esc(e.nombre)} <span class="cat">· ${esc(e.categoria)}</span></span>${avisoHtml(e)}</span></button>`; }).join("")}
+        <button type="button" class="opc club${eqs.length ? "" : " on"}" role="radio" aria-checked="${!eqs.length}" data-accion="club"><span class="caja"></span><img class="club-ico" src="../LOGOs/LOGO%20NVA.png" alt="">Todo el club</button>
+        ${datos.equipos.map(e => { const on = sel.indexOf(e.id) !== -1, fav = e.id === favorito;
+          return `<div class="fila-eq"><button type="button" class="opc${on ? " on" : ""}" role="radio" aria-checked="${on}" data-accion="equipo" data-id="${esc(e.id)}"><span class="caja"></span><span class="nomb"><span>${esc(e.nombre)} <span class="cat">· ${esc(e.categoria)}</span></span>${avisoHtml(e)}</span></button>`
+            + `<button type="button" class="fav${fav ? " on" : ""}" aria-pressed="${fav}" data-accion="favorito" data-id="${esc(e.id)}" aria-label="${fav ? "Quitar de favorito" : "Marcar como favorito"}: ${esc(e.nombre)} ${esc(e.categoria)}" title="${fav ? "Quitar de favorito" : "Equipo favorito"}">${fav ? "★" : "☆"}</button></div>`; }).join("")}
+        <p class="fav-ayuda">★ Equipo favorito: la página se abre siempre con ese equipo y te avisa de sus cambios.</p>
       </div>`;
   }
   function pintar() {
@@ -557,6 +671,15 @@ body.visor-abierto{overflow:hidden}
     const eq = datos.equipos.find(x => x.id === b.dataset.id);
     const a = b.dataset.accion;
     if (a === "abrir") { abierto = !abierto; pintarSelector(); return; }
+    if (a === "favorito") {   // solo uno: marcar otro quita el anterior; volver a tocar la estrella lo quita
+      favorito = favorito === b.dataset.id ? "" : b.dataset.id;
+      if (favorito) guardar(FAVORITO, favorito); else { try { localStorage.removeItem(FAVORITO); } catch (err) {} }
+      pintarSelector();
+      const f = document.querySelector(`#selector .fav[data-id="${CSS.escape(b.dataset.id)}"]`); if (f) f.focus();
+      return;
+    }
+    if (a === "avisos-cerrar") { cerrarAvisos(false); return; }
+    if (a === "avisos-ver") { const t = b.dataset.tab, f = b.dataset.fecha; cerrarAvisos(false); irA(t, f); return; }
     if (a === "club") { abierto = false; tab = "partidos"; elegir([]); return; }
     if (a === "equipo") {
       abierto = false; tab = "partidos"; semana = 0;
@@ -581,7 +704,11 @@ body.visor-abierto{overflow:hidden}
     if (b.dataset.tab) { tab = b.dataset.tab; pintar(); return; }
     if (b.hasAttribute("data-equipo")) { tab = "partidos"; elegir([b.dataset.equipo], true); }
   });
-  document.addEventListener("keydown", e => { if (e.key === "Escape" && abierto) { abierto = false; pintarSelector(); } });
+  document.addEventListener("keydown", e => {
+    if (e.key !== "Escape") return;
+    if (document.getElementById("avisosFav")) cerrarAvisos(false);
+    else if (abierto) { abierto = false; pintarSelector(); }
+  });
   window.addEventListener("hashchange", () => { const ids = idsDe(decodeURIComponent(location.hash.slice(1))); if (datos && ids.join(",") !== sel.join(",")) { tab = "partidos"; elegir(ids); } });
 
   fetch("datos.json", { cache: "no-cache" }).then(r => { if (!r.ok) throw new Error(r.status); return r.json(); }).then(d => {
@@ -591,8 +718,11 @@ body.visor-abierto{overflow:hidden}
     try { const r = JSON.parse(leer(RECUERDA) || "[]"); recordado = Array.isArray(r) ? r : [String(r)]; } catch (e) { recordado = idsDe(leer(RECUERDA)); }
     const valido = ids => ids.filter(id => d.equipos.some(e => e.id === id));
     const pedido = valido(idsDe(decodeURIComponent(location.hash.slice(1))));
-    sel = (pedido.length ? pedido : valido(recordado)).slice(0, 1);
+    // Con un equipo favorito la página se abre siempre con él (salvo un enlace que pida otro equipo)
+    if (favorito && !valido([favorito]).length) favorito = "";
+    sel = (pedido.length ? pedido : favorito ? [favorito] : valido(recordado)).slice(0, 1);
     pintar();
+    if (favorito) avisosFavorito();
     const a = new Date(d.actualizado);
     const cuando = a.toLocaleDateString("es-ES", { weekday: "long", day: "numeric", month: "long" }) + " a las " + a.toLocaleTimeString("es-ES", { hour: "2-digit", minute: "2-digit" });
     document.getElementById("pie").innerHTML = `Actualizado el ${esc(cuando)}<br>Club Nou Vòlei Alzira`;

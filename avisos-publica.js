@@ -28,7 +28,10 @@
   const DIR_IMG = "Info/avisos";
   const MAX_LADO = 1600;               // px del lado mayor de la imagen
   const MAX_IMG = 900 * 1024;          // una imagen más grande se recomprime
-  const COLORES = [["", "Normal"], ["#F5C518", "Amarillo"], ["#FF5900", "Naranja"], ["#FF4D5E", "Rojo"], ["#34C784", "Verde"], ["#5AA9FF", "Azul"]];
+  // «Normal» se aplica como un color más (si no, al escribir se sigue con el último color elegido)
+  // y al guardar se quita: ese texto queda sin color, con el de siempre.
+  const NORMAL = "#E9EEFB";
+  const COLORES = [[NORMAL, "Normal"], ["#F5C518", "Amarillo"], ["#FF5900", "Naranja"], ["#FF4D5E", "Rojo"], ["#34C784", "Verde"], ["#5AA9FF", "Azul"]];
 
   const esc = (s) => escapeHtml(String(s == null ? "" : s));
   const $ = (id) => document.getElementById(id);
@@ -58,7 +61,8 @@
     c = String(c).trim();
     const m = c.match(/^rgba?\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)/i);
     if (m) c = "#" + [m[1], m[2], m[3]].map(x => Math.min(255, +x).toString(16).padStart(2, "0")).join("");
-    return /^#[0-9a-f]{3}([0-9a-f]{3})?$/i.test(c) ? c.toUpperCase() : "";
+    c = /^#[0-9a-f]{3}([0-9a-f]{3})?$/i.test(c) ? c.toUpperCase() : "";
+    return c === NORMAL ? "" : c;
   }
   function enlace(h) {
     const v = String(h || "").replace(/[\u0000-\u0020\u007f]+/g, "");
@@ -257,6 +261,8 @@
         <label for="apTitulo">Título</label>
         <input type="text" id="apTitulo" class="app-input" maxlength="80" placeholder="Ej: Cambio de horario en Navidad" value="${esc(a.titulo || "")}">
         <label id="apMsgLbl">Mensaje</label>
+        <div id="apEditor" class="ap-editor" contenteditable="true" role="textbox" aria-multiline="true" aria-labelledby="apMsgLbl" data-vacio="Escribe aquí el aviso…">${limpiar(a.html || "")}</div>
+        <!-- Barra debajo del texto: el menú del sistema al seleccionar sale encima y la tapaba -->
         <div class="ap-barra" role="toolbar" aria-label="Formato del texto">
           <button type="button" data-f="bold" aria-label="Negrita" title="Negrita"><b>N</b></button>
           <button type="button" data-f="italic" aria-label="Cursiva" title="Cursiva"><i>C</i></button>
@@ -268,9 +274,8 @@
           <button type="button" data-f="enlace" aria-label="Enlace" title="Enlace">🔗</button>
           <button type="button" data-f="limpiar" aria-label="Quitar formato" title="Quitar formato">⌫</button>
           <span class="ap-colores" role="group" aria-label="Color del texto">${COLORES.map(([c, n]) =>
-            `<button type="button" data-color="${c}" aria-label="Color ${n}" title="${n}" style="--c:${c || "#E9EEFA"}"></button>`).join("")}</span>
+            `<button type="button" data-color="${c}" aria-label="Color ${n}" title="${n}" style="--c:${c}"></button>`).join("")}</span>
         </div>
-        <div id="apEditor" class="ap-editor" contenteditable="true" role="textbox" aria-multiline="true" aria-labelledby="apMsgLbl" data-vacio="Escribe aquí el aviso…">${limpiar(a.html || "")}</div>
         <label>Imagen</label>
         <div id="apImagen" class="ap-imagen"></div>
         <div class="ip-linea" style="margin-top:6px;">
@@ -309,11 +314,7 @@
     if (!ed) return;
     ed.focus();
     try { document.execCommand("styleWithCSS", false, false); } catch (e) {}
-    if (color !== undefined) {
-      if (color) document.execCommand("foreColor", false, color);
-      else document.execCommand("removeFormat", false, null);
-      return;
-    }
+    if (color !== undefined) { document.execCommand("foreColor", false, color || NORMAL); return; }
     if (f === "titulo") {
       const blq = String(document.queryCommandValue("formatBlock") || "").toLowerCase();
       document.execCommand("formatBlock", false, blq === "h3" ? "<p>" : "<h3>");

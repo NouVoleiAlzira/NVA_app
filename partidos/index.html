@@ -294,14 +294,13 @@ body.visor-abierto{overflow:hidden}
     const h = hoy();
     return eq.partidos.filter(p => p.fecha >= h && !p.res && !p.anulado).sort((a, b) => (a.fecha + a.hora).localeCompare(b.fecha + b.hora))[0];
   }
-  // ---------- Avisos de cambios (para que se vean en el selector de equipo) ----------
-  //  · Entreno cambiado (pista, hora o día): desde que se cambia hasta que pasa el día del
-  //    cambio (la fecha de antes o la nueva, la que sea más tarde) (Vic, 2026-12-14).
-  //  · Entreno anulado —salvo los festivos— entre hoy y dentro de 7 días.
-  //  · Partido: un partido sin jugar de los próximos 7 días anulado, o cuya fecha, hora o
-  //    pabellón cambió en los últimos 7 días (lo detecta el generador al comparar con lo publicado).
+  // ---------- Avisos de cambios (selector de equipo y pestañas en rojo) ----------
+  //  Por semanas, como la ventana «Avisos de tu equipo» (Vic, 2026-12-20); los días ya pasados no cuentan:
+  //  · Entrenos: semana de sábado a viernes. Entreno cambiado (por su fecha de antes o la nueva)
+  //    o anulado —salvo los festivos— un día que el equipo entrena, entre hoy y el viernes.
+  //  · Partidos: semana de lunes a domingo. Partido sin jugar anulado o cambiado de fecha, hora
+  //    o pabellón (por su fecha de antes o la nueva), entre hoy y el domingo.
   const DIAS_AVISO = 7;
-  const enPlazo = f => !!f && f >= hoy() && f <= sumar(hoy(), DIAS_AVISO);
   // Cambiar solo de pista o campo dentro del mismo pabellón no cuenta como cambio
   const pabellon = s => String(s || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toUpperCase()
       .replace(/\([^)]*\b(PISTA|CAMPO|CANCHA|PISTES?|CAMP)\b[^)]*\)/g, " ").replace(/\(\s*P\.?\s*\d[^)]*\)/g, " ").replace(/\bP\.\s*(EXTERIOR|INTERIOR)?\s*\d+\b/g, " ")
@@ -310,12 +309,14 @@ body.visor-abierto{overflow:hidden}
   const campoCambiado = (a, b) => !!a && !!b && pabellon(a) !== pabellon(b);
   const partidoCambiado = p => !p.res && p.cambio && p.cambio.desde >= sumar(hoy(), -DIAS_AVISO) && (p.fecha >= hoy() || p.cambio.antes.fecha >= hoy())
     && ((p.cambio.antes.fecha && p.cambio.antes.fecha !== p.fecha) || (p.cambio.antes.hora && p.cambio.antes.hora !== p.hora) || campoCambiado(p.cambio.antes.campo, p.campo));
+  // Cambio de fecha, hora o pabellón de un partido sin jugar (sin mirar cuándo se detectó)
+  const cambioPartido = p => !p.res && !!p.cambio
+    && ((p.cambio.antes.fecha && p.cambio.antes.fecha !== p.fecha) || (p.cambio.antes.hora && p.cambio.antes.hora !== p.hora) || campoCambiado(p.cambio.antes.campo, p.campo));
   function avisos(eq) {
-    const h = hoy();
-    const ent = (eq.cambios || []).filter(c => c.fecha >= h || c.de >= h).map(c => [c.de, c.fecha].filter(f => f >= h).sort()[0])
-      .concat(Object.keys(eq.anulados || {}).filter(f => enPlazo(f) && eq.anulados[f] !== "Festivo" && eq.entrenos.some(t => t.dia === fecha(f).getDay()))).sort();
-    const par = eq.partidos.some(p => (partidoCambiado(p) && (enPlazo(p.fecha) || enPlazo(p.cambio.antes.fecha))) || (p.anulado && !p.res && enPlazo(p.fecha)));
-    return { entreno: ent[0] || "", partido: par };
+    const a = avisosDe(eq), h = hoy();
+    // Sin los comentarios (💬) ni los festivos: solo cambios y anulaciones
+    const ent = a.ent.filter(x => x.tipo === "cambio" || (x.tipo === "anulado" && eq.anulados[x.f] !== "Festivo")).map(x => x.dia).sort();
+    return { entreno: ent[0] || "", partido: a.par.length > 0 };
   }
   function avisoHtml(eq) {
     const a = avisos(eq);
@@ -559,22 +560,22 @@ body.visor-abierto{overflow:hidden}
     const ent = [], par = [];
     (eq.cambios || []).filter(c => enE(c.de) || enE(c.fecha)).forEach(c => {
       const t = eq.entrenos.find(x => x.dia === fecha(c.de).getDay() && x.ini === c.deIni) || {};
-      ent.push({ f: c.fecha < c.de ? c.fecha : c.de, color: "", k: `ce|${c.de}|${c.deIni}|${c.fecha}|${c.ini}|${c.fin}|${c.lugar}`,
+      ent.push({ tipo: "cambio", dia: [c.de, c.fecha].filter(enE).sort()[0], f: c.fecha < c.de ? c.fecha : c.de, color: "", k: `ce|${c.de}|${c.deIni}|${c.fecha}|${c.ini}|${c.fin}|${c.lugar}`,
         tit: `⚠️ Entreno cambiado · ${largo(c.fecha)}`,
         det: `Ahora: ${hora(c.ini, c.fin)}${c.lugar ? " · " + esc(c.lugar) : ""}<br>Antes: ${esc(corto(c.de))} ${hora(c.deIni, t.fin)}${t.lugar ? " · " + esc(t.lugar) : ""}` });
     });
     Object.keys(eq.anulados || {}).filter(f => enE(f) && eq.entrenos.some(t => t.dia === fecha(f).getDay())).forEach(f => {
-      ent.push({ f, color: "rojo", k: `ae|${f}|${eq.anulados[f]}`, tit: `🚫 Sin entreno · ${largo(f)}`, det: motivo(eq.anulados[f]) });
+      ent.push({ tipo: "anulado", dia: f, f, color: "rojo", k: `ae|${f}|${eq.anulados[f]}`, tit: `🚫 Sin entreno · ${largo(f)}`, det: motivo(eq.anulados[f]) });
     });
     (eq.comentarios || []).forEach(cm => {
       const c = (eq.cambios || []).find(x => x.de === cm.de && x.deIni === cm.deIni), f = c ? c.fecha : cm.de;
       if (!enE(f)) return;
-      ent.push({ f, color: "azul", k: `me|${cm.de}|${cm.deIni}|${cm.texto}`, tit: `💬 Entreno del ${largo(f)}${cm.deIni ? " · " + esc(c ? c.ini : cm.deIni) : ""}`, det: esc(cm.texto) });
+      ent.push({ tipo: "comentario", dia: f, f, color: "azul", k: `me|${cm.de}|${cm.deIni}|${cm.texto}`, tit: `💬 Entreno del ${largo(f)}${cm.deIni ? " · " + esc(c ? c.ini : cm.deIni) : ""}`, det: esc(cm.texto) });
     });
     eq.partidos.filter(p => !p.res && (enP(p.fecha) || (p.cambio && enP(p.cambio.antes.fecha)))).forEach(p => {
       const contra = `${esc(p.local)} - ${esc(p.visitante)}`;
       if (p.anulado) par.push({ f: p.fecha, color: "rojo", k: `ap|${p.fecha}|${p.local}|${p.visitante}|${p.anulado}`, tit: `🚫 Partido anulado · ${largo(p.fecha)}`, det: `${contra}<br>${motivo(p.anulado)}` });
-      else if (partidoCambiado(p)) {
+      else if (cambioPartido(p)) {
         const a = p.cambio.antes, q = [];
         if (a.fecha && a.fecha !== p.fecha) q.push(corto(a.fecha));
         if (a.hora && a.hora !== p.hora) q.push(a.hora);

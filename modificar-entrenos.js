@@ -458,6 +458,18 @@
   const listaGrupo = () => sel.tipo === "campo" ? delDia(sel.fecha).filter(t => sel.courts.indexOf(t.courtId) >= 0) : delDia(sel.fecha);
   const nombreGrupo = () => sel.tipo === "campo" ? sel.nombre + " · " + fmt(sel.fecha) : fmt(sel.fecha) + " (día entero)";
 
+  // Partido del equipo ese día en el Calendario de partidos (el más cercano a la hora del entreno)
+  function partidoCalendario(e) {
+    const cp = window.cpGetData ? window.cpGetData() : null;
+    const ms = (((cp && cp.teams) || {})[e.team] || {}).matches || [];
+    const hoy = ms.filter(m => m.date === e.fecha && String(m.rival || "").trim() && !/DESCANSA/i.test(m.rival || ""));
+    if (!hoy.length) return null;
+    const ini = hzT2M(e.start);
+    const dist = m => { const h = m.time && m.time !== "00:00" ? hzT2M(m.time) : NaN; return isNaN(h) ? 9999 : Math.abs(h - ini); };
+    const m = hoy.slice().sort((x, y) => dist(x) - dist(y))[0];
+    return { rival: String(m.rival).replace(/\s+/g, " ").trim().slice(0, 60), hora: m.time && m.time !== "00:00" ? m.time : "" };
+  }
+
   // ---------- Acciones ----------
   async function accion(a) {
     const e = sel && sel.e;
@@ -490,6 +502,16 @@
       window.nvaGuardarComentariosEntrenos(lista.map(x => ({ team: x.team, date: x.de, id: x.id })), t,
         t ? "💬 Comentario en los entrenos de " + nom + ": «" + t + "» (" + lista.map(x => x.team).join(", ") + ")" : "💬 Comentarios quitados: " + nom);
       panel(); return;
+    }
+    if (a === "aPartido") {
+      // Si el equipo tiene ese día un partido en el Calendario de partidos, el rival se pone solo
+      const cal = partidoCalendario(e);
+      if (cal) {
+        sinConexion();
+        window.nvaGuardarComoPartido(e.team, e.de, e.id, { rival: cal.rival },
+          "🏐 Entreno convertido en partido (vs " + cal.rival + ", del Calendario de partidos): " + e.team + " · " + fmt(e.fecha) + " " + e.start);
+        pintar(); return;
+      }
     }
     if (a === "aPartido" || a === "rivalPartido") {
       const t = await nvaPreguntar("El entreno de " + e.team + " del " + fmt(e.fecha) + " (" + e.start + "–" + e.end + ") es un partido: no se pedirá su registro de entrenamiento. Rival (opcional):", e.rival || "", { titulo: "🏐 Es un partido" });

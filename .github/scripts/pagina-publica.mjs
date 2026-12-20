@@ -18,6 +18,8 @@
 //    · escudos (Escudos/escudos.json y sus imágenes)
 //    · menú «Info» (Info/publicado.json y sus imágenes o PDF, que el club
 //      sube y publica para las familias desde Dirección NVA) → partidos/info/
+//    · avisos para las familias (Info/avisos.json: título, mensaje con formato,
+//      equipos y periodo) → partidos/avisos.json
 //  Nunca: jugadoras, entrenadores, delegados, correos ni usuarios.
 //
 //  Uso:
@@ -72,6 +74,8 @@ async function leerBinario(ruta) {
   if (!r.ok) return null;
   return new Uint8Array(await r.arrayBuffer());
 }
+
+const CLAVE_DE = new Map();   // id publicado › clave del equipo en la app (lo rellena main)
 
 // ---------- Utilidades ----------
 const getTeamKey = t => (typeof t === "string" ? t : `${t.name} (${t.category})`);
@@ -303,7 +307,7 @@ async function main() {
 
   const equipos = [];
   const ids = new Set(["todo-el-club"]);
-  const claveDe = new Map();   // id publicado › clave del equipo en la app
+  const claveDe = CLAVE_DE;   // id publicado › clave del equipo en la app
   for (const [key, team] of vistos) {
     const fichaNva = clubNva.find(f => f.key === key);
     const nombre = (fichaNva && fichaNva.equipo) || team.name || key;
@@ -462,6 +466,85 @@ async function publicarInfo() {
   console.log(`Info: ${botones.length} botones.`);
 }
 
+// ---------- Avisos (Dirección NVA › Info de la página pública › Avisos) ----------
+// partidos/avisos.json: { avisos: [{ id, v, titulo, html, equipos: [id publicado], desde, hasta }] }
+// Se publican en cada ejecución (no hace falta «Publicar ahora»): cada aviso tiene su periodo
+// y la página solo enseña los que están dentro. Los terminados no se publican.
+// El HTML se vuelve a limpiar aquí: solo etiquetas sencillas, colores y enlaces https/mailto/tel.
+const ETIQ_AVISO = { b: "b", strong: "b", i: "i", em: "i", u: "u", s: "s", strike: "s", del: "s", br: "br", p: "p", div: "p",
+  ul: "ul", ol: "ol", li: "li", h1: "h3", h2: "h3", h3: "h3", h4: "h3", a: "a", span: "span", font: "span", blockquote: "blockquote" };
+const FUERA_AVISO = new Set(["script", "style", "iframe", "object", "embed", "svg", "math", "template", "noscript", "textarea", "title", "head", "select", "button"]);
+const entidades = t => String(t).replace(/&#x([0-9a-f]+);?/gi, (m, h) => String.fromCodePoint(parseInt(h, 16) || 32))
+  .replace(/&#(\d+);?/g, (m, d) => String.fromCodePoint(+d || 32)).replace(/&quot;/g, '"').replace(/&apos;|&#39;/g, "'")
+  .replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&nbsp;/g, "\u00a0").replace(/&amp;/g, "&");
+const escHtml = t => String(t).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+function colorAviso(attrs) {
+  let c = attrs.color || ((attrs.style || "").match(/(?:^|;)\s*color\s*:\s*([^;]+)/i) || [])[1] || "";
+  c = c.trim();
+  const m = c.match(/^rgba?\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)/i);
+  if (m) c = "#" + [m[1], m[2], m[3]].map(x => Math.min(255, +x).toString(16).padStart(2, "0")).join("");
+  return /^#[0-9a-f]{3}([0-9a-f]{3})?$/i.test(c) ? c.toUpperCase() : "";
+}
+function limpiarHtmlAviso(html) {
+  let out = "", saltar = "";
+  const pila = [];   // { de, a } etiqueta de origen y la que se escribió ("" = ninguna)
+  const re = /<!--[\s\S]*?-->|<(\/?)([a-zA-Z][a-zA-Z0-9]*)((?:[^>"']|"[^"]*"|'[^']*')*)>|<|[^<]+/g;
+  let m;
+  while ((m = re.exec(String(html || "")))) {
+    const [todo, cierre, nombre0, resto] = m;
+    if (todo.startsWith("<!--")) continue;
+    if (!nombre0) { if (!saltar) out += todo === "<" ? "&lt;" : escHtml(entidades(todo)); continue; }
+    const nombre = nombre0.toLowerCase();
+    if (saltar) { if (cierre && nombre === saltar) saltar = ""; continue; }
+    if (FUERA_AVISO.has(nombre)) { if (!cierre && !/\/\s*$/.test(resto)) saltar = nombre; continue; }
+    const nuevo = ETIQ_AVISO[nombre];
+    if (!nuevo) continue;
+    if (cierre) {
+      let k = pila.length - 1;
+      while (k >= 0 && pila[k].de !== nombre) k--;
+      if (k < 0) continue;
+      while (pila.length > k) { const e = pila.pop(); if (e.a) out += `</${e.a}>`; }
+      continue;
+    }
+    if (nuevo === "br") { out += "<br>"; continue; }
+    const attrs = {};
+    String(resto || "").replace(/([a-zA-Z_:][-a-zA-Z0-9_:.]*)\s*(?:=\s*("([^"]*)"|'([^']*)'|([^\s"'=<>`]+)))?/g, (x, n, v, a, b, c) => { attrs[n.toLowerCase()] = entidades(a ?? b ?? c ?? ""); return ""; });
+    let abre = "";
+    if (nuevo === "span") { const c = colorAviso(attrs); if (c) abre = `<span style="color:${c}">`; }
+    else if (nuevo === "a") {
+      const h = String(attrs.href || "").replace(/[\u0000-\u0020\u007f]+/g, "");
+      if (/^(https?:|mailto:|tel:)/i.test(h)) abre = `<a href="${escHtml(h)}" target="_blank" rel="noopener">`;
+    } else abre = `<${nuevo}>`;
+    out += abre;
+    pila.push({ de: nombre, a: abre ? nuevo : "" });
+  }
+  while (pila.length) { const e = pila.pop(); if (e.a) out += `</${e.a}>`; }
+  return out.trim();
+}
+async function publicarAvisos() {
+  const d = await leerJson("Info/avisos.json", null);
+  const hoyStr = new Intl.DateTimeFormat("sv-SE", { timeZone: ZONA }).format(new Date());
+  const idDe = new Map([...CLAVE_DE].map(([id, k]) => [k, id]));
+  const fechaOk = f => /^\d{4}-\d{2}-\d{2}$/.test(String(f || ""));
+  const avisos = [];
+  for (const a of ((d && Array.isArray(d.avisos)) ? d.avisos : [])) {
+    if (!a || !a.titulo || !fechaOk(a.desde) || !fechaOk(a.hasta) || a.hasta < hoyStr) continue;
+    const html = limpiarHtmlAviso(String(a.html || "").slice(0, 40000));
+    const claves = Array.isArray(a.equipos) ? a.equipos : [];
+    const equipos = claves.map(k => idDe.get(String(k))).filter(Boolean);
+    if (claves.length && !equipos.length) { console.warn(`Aviso «${a.titulo}»: ninguno de sus equipos está en la página.`); continue; }
+    const titulo = String(a.titulo).slice(0, 80);
+    const v = crypto.createHash("sha1").update(JSON.stringify([titulo, html, equipos, a.desde, a.hasta])).digest("hex").slice(0, 10);
+    avisos.push({ id: String(a.id || v).replace(/[^a-zA-Z0-9_-]/g, "").slice(0, 40) || v, v, titulo, html, equipos, desde: a.desde, hasta: a.hasta });
+  }
+  avisos.sort((x, y) => (y.desde + y.hasta).localeCompare(x.desde + x.hasta));
+  const f = path.join(SALIDA, "avisos.json");
+  const texto = JSON.stringify({ avisos }, null, 1) + "\n";
+  if (!fs.existsSync(f) || fs.readFileSync(f, "utf8") !== texto) fs.writeFileSync(f, texto);
+  console.log(`Avisos: ${avisos.length}.`);
+}
+
 main()
   .then(() => publicarInfo().catch(e => console.warn("Info: no se pudo publicar", e.message)))
+  .then(() => publicarAvisos().catch(e => console.warn("Avisos: no se pudieron publicar", e.message)))
   .catch(e => { console.error(e); process.exit(1); });

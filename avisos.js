@@ -93,7 +93,8 @@
       fechas.forEach(f => {
         const dow = (new Date(f + "T12:00:00").getDay() + 6) % 7 + 1;   // 1 = lunes
         // Con los entrenamientos modificados («Modificar entrenamientos»): otro día, otra hora…
-        const tr = window.nvaEntrenosDelDia ? window.nvaEntrenosDelDia(e.teamKey, f, hz[e.teamKey])
+        // Los que ese día son un partido («Convertir en partido») no se registran como entrenamiento
+        const tr = window.nvaEntrenosARegistrar ? window.nvaEntrenosARegistrar(e.teamKey, f, hz[e.teamKey])
           : (hz[e.teamKey] || []).filter(t => Number(t.day) === dow).sort((a, b) => a.start < b.start ? -1 : 1);
         if (tr.length && !anulE(e.teamKey, f)) items.push({ tipo: "train", team: e.teamKey, equipo: e.name, date: f, hora: tr[0].start });
         ((teams[e.teamKey] || {}).matches || []).filter(m => m.date === f && !/DESCANSA/i.test(m.rival || "") && !anulP(e.teamKey, f, m.rival || "")).forEach(m =>
@@ -472,7 +473,7 @@
       try { if (g && g.user && g.repo) hz = ((await leer(g, "Horarios.json")).data || {}).trainings || {}; } catch (e) {}
       fechas.forEach(f => {
         const dow = (new Date(f + "T12:00:00").getDay() + 6) % 7 + 1;
-        const tr = window.nvaEntrenosDelDia ? window.nvaEntrenosDelDia(team, f, hz[team])
+        const tr = window.nvaEntrenosARegistrar ? window.nvaEntrenosARegistrar(team, f, hz[team])
           : (hz[team] || []).filter(t => Number(t.day) === dow).sort((a, b) => a.start < b.start ? -1 : 1);
         if (!tr.length || anulE(team, f)) return;
         if (window.nvaEntrenoRegistrado && window.nvaEntrenoRegistrado(team, f)) return;

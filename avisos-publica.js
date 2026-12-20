@@ -10,8 +10,10 @@
 //    el periodo; con algún aviso activo el botón ℹ️ lleva un punto rojo.
 //  - Se guarda en Info/avisos.json (misma carpeta y permiso que la Info,
 //    «direccion.info»: no hace falta SQL):
-//      { version, actualizado, avisos: [{ id, titulo, html, equipos: [teamKey], desde, hasta, cambiado }] }
-//    equipos vacío = todo el club.
+//      { version, actualizado, avisos: [{ id, titulo, html, equipos: [teamKey], desde, hasta, imagen, cambiado }] }
+//    equipos vacío = todo el club. imagen (opcional): Info/avisos/<id>-<t>.jpg|png|webp, una por
+//    aviso, que sale debajo del texto (Vic, 2026-12-20: opción A). Cada imagen nueva lleva otro
+//    nombre: la tarea solo descarga las que no tiene.
 //  - La tarea .github/workflows/pagina-publica.yml lo publica en cada
 //    ejecución (8:15, 14:15, 21:15) en partidos/avisos.json, con los ids de
 //    equipo de la página y el HTML limpio. «Publicar ahora» la relanza ya.
@@ -23,6 +25,9 @@
 
   const FILE = "Info/avisos.json";
   const MAX_HTML = 20000;
+  const DIR_IMG = "Info/avisos";
+  const MAX_LADO = 1600;               // px del lado mayor de la imagen
+  const MAX_IMG = 900 * 1024;          // una imagen más grande se recomprime
   const COLORES = [["", "Normal"], ["#F5C518", "Amarillo"], ["#FF5900", "Naranja"], ["#FF4D5E", "Rojo"], ["#34C784", "Verde"], ["#5AA9FF", "Azul"]];
 
   const esc = (s) => escapeHtml(String(s == null ? "" : s));
@@ -40,6 +45,8 @@
   let sha = "";
   let editando = null;  // null = cerrado · {} = nuevo · { id… } = modificar
   let ocupado = false;
+  let imagen = null;    // en el formulario: { b64, ext, url } imagen nueva · "" quitada · null sin tocar
+  const vistas = {};    // ruta -> URL blob (miniaturas)
 
   // ---------- Texto enriquecido: solo etiquetas sencillas y seguras ----------
   // (la tarea de la página pública vuelve a limpiarlo, y la página también)
@@ -105,7 +112,8 @@
     ((d && Array.isArray(d.avisos)) ? d.avisos : []).forEach(a => {
       if (!a || !a.titulo || !fechaOk(a.desde) || !fechaOk(a.hasta)) return;
       out.avisos.push({ id: String(a.id || uid()), titulo: String(a.titulo).slice(0, 80), html: String(a.html || ""),
-        equipos: Array.isArray(a.equipos) ? a.equipos.map(String) : [], desde: a.desde, hasta: a.hasta, cambiado: String(a.cambiado || "") });
+        equipos: Array.isArray(a.equipos) ? a.equipos.map(String) : [], desde: a.desde, hasta: a.hasta,
+        imagen: /^Info\/avisos\/[^/]+\.(jpe?g|png|webp)$/i.test(a.imagen || "") ? a.imagen : "", cambiado: String(a.cambiado || "") });
     });
     return out;
   }
@@ -129,6 +137,66 @@
     sha = ((await r.json()).content || {}).sha || "";
   }
 
+  // ---------- Imagen del aviso ----------
+  const aDataUrl = (blob) => new Promise((ok, mal) => { const r = new FileReader(); r.onload = () => ok(r.result); r.onerror = mal; r.readAsDataURL(blob); });
+  const cargarImg = (url) => new Promise((ok, mal) => { const i = new Image(); i.onload = () => ok(i); i.onerror = () => mal(new Error("La imagen no se puede leer")); i.src = url; });
+  async function prepararImagen(f) {
+    const tipo = f.type || "", ext0 = (String(f.name || "").split(".").pop() || "").toLowerCase();
+    if (!/^image\//.test(tipo) && !/^(jpe?g|png|webp|gif|heic)$/.test(ext0)) throw new Error("Elige una imagen (JPG, PNG o WebP).");
+    const url = await aDataUrl(f);
+    const img = await cargarImg(url);
+    const lado = Math.max(img.naturalWidth, img.naturalHeight);
+    const ext = /jpe?g/.test(tipo) ? "jpg" : /png/.test(tipo) ? "png" : /webp/.test(tipo) ? "webp" : "";
+    if (ext && lado <= MAX_LADO && f.size <= MAX_IMG) return { b64: url.split(",")[1], ext, url };
+    const k = Math.min(1, MAX_LADO / lado);
+    const c = document.createElement("canvas");
+    c.width = Math.max(1, Math.round(img.naturalWidth * k)); c.height = Math.max(1, Math.round(img.naturalHeight * k));
+    const g = c.getContext("2d");
+    g.fillStyle = "#fff"; g.fillRect(0, 0, c.width, c.height);
+    g.drawImage(img, 0, 0, c.width, c.height);
+    const jpg = c.toDataURL("image/jpeg", 0.85);
+    return { b64: jpg.split(",")[1], ext: "jpg", url: jpg };
+  }
+  async function subirImagen(ruta, b64) {
+    const r = await fetch(api(ruta), { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ message: "Aviso " + ruta, content: b64 }) });
+    if (!r.ok) throw new Error(r.status === 403 ? "No tienes permiso para subir la imagen del aviso." : `No se pudo subir la imagen (${r.status}).`);
+  }
+  async function borrarImagen(ruta) {
+    if (!ruta) return;
+    try { await fetch(api(ruta), { method: "DELETE", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ message: "Borrar " + ruta }) }); }
+    catch (e) { console.warn("Avisos: no se pudo borrar", ruta, e); }
+  }
+  async function vistaDe(ruta) {
+    if (!ruta || vistas[ruta]) return vistas[ruta] || "";
+    try {
+      const r = await fetch(api(ruta), { cache: "no-store", headers: { Accept: "application/vnd.github.raw" } });
+      if (r.ok) vistas[ruta] = URL.createObjectURL(await r.blob());
+    } catch (e) { /* sin miniatura */ }
+    return vistas[ruta] || "";
+  }
+  async function cargarVistas() {
+    await Promise.all(datos.avisos.filter(a => a.imagen && !vistas[a.imagen]).map(a => vistaDe(a.imagen)));
+  }
+  async function alElegirImagen(ev) {
+    const f = ev.target.files && ev.target.files[0];
+    if (!f) return;
+    try { imagen = await prepararImagen(f); }
+    catch (e) { nvaAviso("❌ " + (e.message || e)); return; }
+    pintarImagenForm();
+  }
+  function pintarImagenForm() {
+    const caja = $("apImagen");
+    if (!caja || !editando) return;
+    const url = imagen ? imagen.url : imagen === "" ? "" : (editando.imagen ? vistas[editando.imagen] || "" : "");
+    const hay = imagen ? true : imagen === "" ? false : !!editando.imagen;
+    caja.innerHTML = hay
+      ? `${url ? `<img src="${esc(url)}" alt="Imagen del aviso">` : `<div class="ip-vacio">🖼️ Imagen adjunta</div>`}
+         <div class="ip-linea"><button type="button" class="btn-pdf-mode" data-a="imagen" style="flex:1;margin:0;">🔄 Cambiar imagen</button>
+         <button type="button" class="btn-pdf-mode" data-a="sin-imagen" style="flex:1;margin:0;">🗑️ Quitar imagen</button></div>`
+      : `<button type="button" class="btn-pdf-mode" data-a="imagen" style="margin:0;">📎 Adjuntar imagen</button>
+         <p class="ip-nota" style="margin-top:4px;">Opcional. Sale debajo del texto y se puede ampliar.</p>`;
+  }
+
   // ---------- Ventana ----------
   function crearVentana() {
     const m = document.createElement("div");
@@ -146,8 +214,10 @@
         <div class="ip-estado" id="apEstado" aria-live="polite"></div>
         <button class="btn-pdf-mode2" id="apPublicar" style="margin:10px 0 0;">🔄 Publicar ahora en la página pública</button>
         <p class="ip-nota">Los avisos guardados se publican solos en la siguiente actualización de la página (8:15, 14:15 y 21:15). «Publicar ahora» lo hace ya.</p>
+        <input type="file" id="apArchivo" accept="image/*" style="display:none">
       </div>`;
     document.body.appendChild(m);
+    $("apArchivo").addEventListener("change", alElegirImagen);
     m.addEventListener("click", alPulsar);
     m.addEventListener("change", alCambiar);
     $("apPublicar").addEventListener("click", ev => publicar(ev.currentTarget));
@@ -171,6 +241,7 @@
     lista.innerHTML = !orden.length ? `<p class="ip-vacio">Todavía no hay avisos.</p>` : orden.map(a => {
       const e = estadoDe(a), txt = soloTexto(a.html);
       return `<div class="ip-fila ap-fila${e.c === "ap-fin" ? " ip-oculta" : ""}" data-id="${esc(a.id)}">
+        ${a.imagen ? `<div class="ip-ver ap-mini">${vistas[a.imagen] ? `<img src="${esc(vistas[a.imagen])}" alt="">` : "<span>🖼️</span>"}</div>` : ""}
         <div class="ip-nom"><b>${esc(a.titulo)}</b>
           <small><span class="ap-estado ${e.c}">${e.t}</span> ${esc(corta(a.desde))}${a.hasta !== a.desde ? " - " + esc(corta(a.hasta)) : ""} · ${esc(nombreEquipos(a.equipos))}</small>
           ${txt ? `<small class="ap-extracto">${esc(txt.slice(0, 110))}${txt.length > 110 ? "…" : ""}</small>` : ""}</div>
@@ -200,6 +271,8 @@
             `<button type="button" data-color="${c}" aria-label="Color ${n}" title="${n}" style="--c:${c || "#E9EEFA"}"></button>`).join("")}</span>
         </div>
         <div id="apEditor" class="ap-editor" contenteditable="true" role="textbox" aria-multiline="true" aria-labelledby="apMsgLbl" data-vacio="Escribe aquí el aviso…">${limpiar(a.html || "")}</div>
+        <label>Imagen</label>
+        <div id="apImagen" class="ap-imagen"></div>
         <div class="ip-linea" style="margin-top:6px;">
           <label style="flex:1;margin:0;">Desde<input type="date" id="apDesde" class="app-input" value="${esc(a.desde || hoy())}" style="margin:4px 0 0;"></label>
           <label style="flex:1;margin:0;">Hasta (incluido)<input type="date" id="apHasta" class="app-input" value="${esc(a.hasta || sumar(hoy(), 7))}" style="margin:4px 0 0;"></label>
@@ -215,6 +288,7 @@
           <button type="button" class="btn-pdf-mode2" data-a="guardar" style="flex:1;margin:0;">💾 Guardar</button>
         </div>
       </div>`;
+    pintarImagenForm();
     const ed = $("apEditor");
     ed.addEventListener("paste", alPegar);
     // Que los botones de formato no quiten el foco del editor (y la selección)
@@ -284,9 +358,11 @@
     const a = b.dataset.a;
     const fila = b.closest(".ap-fila");
     const av = fila ? datos.avisos.find(x => x.id === fila.dataset.id) : null;
-    if (a === "nuevo") { editando = { equipos: [] }; pintar(); setTimeout(() => $("apTitulo") && $("apTitulo").focus(), 50); return; }
-    if (a === "editar" && av) { editando = JSON.parse(JSON.stringify(av)); pintar(); $("apForm").scrollIntoView({ block: "nearest", behavior: "smooth" }); return; }
-    if (a === "cancelar") { editando = null; pintar(); return; }
+    if (a === "imagen") { $("apArchivo").value = ""; $("apArchivo").click(); return; }
+    if (a === "sin-imagen") { imagen = ""; pintarImagenForm(); return; }
+    if (a === "nuevo") { editando = { equipos: [] }; imagen = null; pintar(); setTimeout(() => $("apTitulo") && $("apTitulo").focus(), 50); return; }
+    if (a === "editar" && av) { editando = JSON.parse(JSON.stringify(av)); imagen = null; pintar(); $("apForm").scrollIntoView({ block: "nearest", behavior: "smooth" }); return; }
+    if (a === "cancelar") { editando = null; imagen = null; pintar(); return; }
     if (a === "guardar") return guardarForm();
     if (a === "borrar" && av) {
       if (!await nvaConfirmar(`¿Eliminar el aviso «${av.titulo}»?\n\nDejará de verse en la página pública en la siguiente actualización.`)) return;
@@ -294,7 +370,8 @@
         const antes = datos.avisos.slice();
         datos.avisos = datos.avisos.filter(x => x.id !== av.id);
         try { await guardar(); } catch (e) { datos.avisos = antes; pintar(); throw e; }
-        if (editando && editando.id === av.id) editando = null;
+        await borrarImagen(av.imagen);
+        if (editando && editando.id === av.id) { editando = null; imagen = null; }
         pintar(); setEstado("✓ Aviso eliminado. Pulsa «Publicar ahora» para quitarlo ya de la página pública.");
       });
     }
@@ -313,13 +390,23 @@
     if (hasta < desde) { nvaAviso("La fecha «Hasta» no puede ser anterior a «Desde»."); return; }
     if (!todos && !elegidos.length) { nvaAviso("Elige al menos un equipo, o marca «Todo el club»."); return; }
     const nuevo = !editando.id;
-    await conOcupado("Guardando…", async () => {
-      const av = { id: editando.id || uid(), titulo, html, equipos: elegidos, desde, hasta, cambiado: new Date().toISOString() };
+    await conOcupado(imagen ? "Subiendo la imagen…" : "Guardando…", async () => {
+      const id = editando.id || uid(), vieja = editando.imagen || "";
+      let ruta = imagen === "" ? "" : vieja;
+      if (imagen) {
+        ruta = `${DIR_IMG}/${id}-${Date.now().toString(36)}.${imagen.ext}`;
+        await subirImagen(ruta, imagen.b64);
+        vistas[ruta] = imagen.url;
+        setEstado("Guardando…");
+      }
+      const av = { id, titulo, html, equipos: elegidos, desde, hasta, imagen: ruta, cambiado: new Date().toISOString() };
       const antes = datos.avisos.slice();
       const i = datos.avisos.findIndex(x => x.id === av.id);
       if (i >= 0) datos.avisos[i] = av; else datos.avisos.push(av);
-      try { await guardar(); } catch (e) { datos.avisos = antes; throw e; }
-      editando = null;
+      try { await guardar(); }
+      catch (e) { datos.avisos = antes; if (imagen) await borrarImagen(ruta); throw e; }
+      if (vieja && vieja !== ruta) await borrarImagen(vieja);
+      editando = null; imagen = null;
       pintar();
       setEstado(`✓ Aviso ${nuevo ? "creado" : "modificado"}. Saldrá en la siguiente actualización de la página, o pulsa «Publicar ahora».`);
     });
@@ -333,16 +420,18 @@
   // ---------- Abrir / cerrar ----------
   window.openAvisosPublica = async function () {
     const m = $("modalAvisosPublica") || crearVentana();
-    editando = null;
+    editando = null; imagen = null;
     m.classList.add("active");
     $("apLista").innerHTML = `<p class="ip-vacio">Cargando…</p>`; $("apForm").innerHTML = ""; setEstado("");
     try { await leer(); }
     catch (e) { $("apLista").innerHTML = `<p class="ip-vacio">No se han podido leer los avisos. ${esc(e.message || "")}</p>`; return; }
     pintar();
+    await cargarVistas();
+    if (m.classList.contains("active")) { if (editando) pintarImagenForm(); else pintar(); }
   };
   window.closeAvisosPublica = function () {
     const m = $("modalAvisosPublica");
     if (m) m.classList.remove("active");
-    editando = null;
+    editando = null; imagen = null;
   };
 })();

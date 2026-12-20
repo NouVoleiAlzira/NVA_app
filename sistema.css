@@ -1180,3 +1180,5 @@ body.ed-abierta { overflow: hidden; }
 .ap-editor a { color: #8FC2FF; text-decoration: underline; }
 .ap-equipos { max-height: 220px; overflow-y: auto; padding-right: 2px; }
 .ap-eq-todos { margin-bottom: 6px; }
+.ap-imagen img { display: block; max-width: 100%; max-height: 220px; margin: 0 auto 8px; border-radius: var(--r-sm); border: 1px solid var(--borde); }
+.ap-mini { width: 46px; height: 46px; cursor: default; }

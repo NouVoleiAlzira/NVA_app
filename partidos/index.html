@@ -202,6 +202,13 @@ footer a{color:#9CBBFF}
 .aviso-html ul,.aviso-html ol{margin:0 0 6px;padding-left:22px}
 .aviso-html blockquote{margin:0 0 6px;padding-left:10px;border-left:3px solid var(--borde)}
 .aviso-html a{color:#8FC2FF;text-decoration:underline}
+.aviso-img{display:block;width:100%;margin-top:8px;padding:0;border:0;background:none;cursor:zoom-in;position:relative}
+.aviso-img img{display:block;width:100%;max-height:60vh;object-fit:contain;border-radius:10px;background:rgba(0,0,0,.25)}
+.aviso-img .lupa{position:absolute;right:8px;bottom:8px;width:32px;height:32px;border-radius:50%;background:rgba(7,15,43,.75);display:grid;place-items:center;font-size:.95rem}
+.img-full{position:fixed;inset:0;z-index:60;background:rgba(3,7,22,.96);overflow:auto;-webkit-overflow-scrolling:touch;display:flex;align-items:center;justify-content:center;padding:56px 10px 16px}
+.img-full img{display:block;max-width:100%;max-height:100%;margin:auto;border-radius:8px;cursor:zoom-in}
+.img-full.zoom{display:block}.img-full.zoom img{max-width:none;max-height:none;width:200%;cursor:zoom-out}
+.img-full .cerrar{position:fixed;top:calc(10px + env(safe-area-inset-top));right:10px;width:44px;height:44px;border-radius:12px;border:1px solid var(--borde);background:rgba(233,238,250,.1);color:#fff;font-size:1.2rem;cursor:pointer}
 .info-menu .tit{font-family:BC,"Arial Narrow",sans-serif;font-style:italic;font-weight:800;font-size:1.15rem;color:var(--balon);padding:6px 10px 8px;text-transform:uppercase}
 .info-opc{display:flex;align-items:center;gap:12px;width:100%;padding:12px 10px;margin-bottom:4px;border-radius:12px;border:1px solid var(--borde);background:var(--fila);font-weight:700;font-size:1.05rem;text-align:left;cursor:pointer}
 .info-opc:last-child{margin-bottom:0}
@@ -629,6 +636,7 @@ body.visor-abierto{overflow:hidden}
     const caja = document.getElementById("avisosFav");
     if (!caja) return;
     caja.remove(); document.body.classList.remove("visor-abierto");
+    const full = document.getElementById("imgFull"); if (full) full.remove();
     const sig = trasCerrar; trasCerrar = null;
     // Con «atrás» pendiente, lo siguiente se abre cuando el navegador ya ha vuelto
     if (avisosEnHistorial && !desdeAtras) { avisosEnHistorial = false; volviendo = sig || (() => {}); history.back(); return; }
@@ -687,7 +695,23 @@ body.visor-abierto{overflow:hidden}
   function itemClub(a, nuevo) {
     return `<div class="av-item aviso-club"><b>${esc(a.titulo)}${nuevo ? `<span class="nuevo">NUEVO</span>` : ""}</b>
       <div class="para">👥 ${esc(paraQuien(a))} · hasta el ${esc(dmCorto(a.hasta))}</div>
-      <div class="aviso-html">${limpiarHtml(a.html)}</div></div>`;
+      <div class="aviso-html">${limpiarHtml(a.html)}</div>
+      ${imgSegura(a.imagen) ? `<button type="button" class="aviso-img" data-accion="aviso-img" data-src="${esc(a.imagen)}" aria-label="Ampliar la imagen"><img src="${esc(a.imagen)}" alt="${esc(a.titulo)}" loading="lazy"><span class="lupa" aria-hidden="true">🔍</span></button>` : ""}</div>`;
+  }
+  const imgSegura = a => /^avisos\/[a-z0-9._-]+\.(jpe?g|png|webp)$/i.test(a || "");
+  // Imagen a pantalla completa: tocar amplía o reduce; ✕, Escape o tocar fuera de la imagen la cierra
+  function imagenGrande(src) {
+    if (!imgSegura(src) || document.getElementById("imgFull")) return;
+    const c = document.createElement("div");
+    c.className = "img-full"; c.id = "imgFull"; c.setAttribute("role", "dialog"); c.setAttribute("aria-modal", "true"); c.setAttribute("aria-label", "Imagen del aviso");
+    c.innerHTML = `<button type="button" class="cerrar" aria-label="Cerrar">✕</button><img src="${esc(src)}" alt="">`;
+    c.addEventListener("click", e => {
+      e.stopPropagation();
+      if (e.target.tagName === "IMG") { c.classList.toggle("zoom"); return; }
+      c.remove();
+    });
+    document.body.appendChild(c);
+    c.querySelector(".cerrar").focus();
   }
   function ventanaClub(lista, nuevos, despues) {
     ventana(`<h2 id="avisosTit">📢 ${lista.length === 1 ? "Aviso" : "Avisos"} del club</h2>
@@ -715,7 +739,7 @@ body.visor-abierto{overflow:hidden}
   const pAvisos = fetch("avisos.json", { cache: "no-cache" }).then(r => (r.ok ? r.json() : null)).catch(() => null).then(d => {
     const ok = f => /^\d{4}-\d{2}-\d{2}$/.test(String(f || ""));
     avisosClub = ((d && d.avisos) || []).filter(a => a && a.id && a.titulo && ok(a.desde) && ok(a.hasta))
-      .map(a => ({ id: String(a.id), v: String(a.v || ""), titulo: String(a.titulo), html: String(a.html || ""), equipos: Array.isArray(a.equipos) ? a.equipos.map(String) : [], desde: a.desde, hasta: a.hasta }));
+      .map(a => ({ id: String(a.id), v: String(a.v || ""), titulo: String(a.titulo), html: String(a.html || ""), imagen: String(a.imagen || ""), equipos: Array.isArray(a.equipos) ? a.equipos.map(String) : [], desde: a.desde, hasta: a.hasta }));
   });
   function irA(t, f) {
     tab = t === "entrenos" ? "entrenos" : "partidos";
@@ -778,6 +802,7 @@ body.visor-abierto{overflow:hidden}
     if (abierto && !e.target.closest("#selector")) { abierto = false; pintarSelector(); }
     const b = e.target.closest("[data-equipo],[data-tab],[data-accion]");
     if (b && b.dataset.accion === "avisos-cerrar") { cerrarAvisos(false); return; }
+    if (b && b.dataset.accion === "aviso-img") { imagenGrande(b.dataset.src); return; }
     if (!b || !datos) return;
     const eq = datos.equipos.find(x => x.id === b.dataset.id);
     const a = b.dataset.accion;
@@ -817,6 +842,8 @@ body.visor-abierto{overflow:hidden}
   });
   document.addEventListener("keydown", e => {
     if (e.key !== "Escape") return;
+    const full = document.getElementById("imgFull");
+    if (full) { full.remove(); return; }
     if (document.getElementById("avisosFav")) cerrarAvisos(false);
     else if (abierto) { abierto = false; pintarSelector(); }
   });

@@ -467,7 +467,8 @@ async function publicarInfo() {
 }
 
 // ---------- Avisos (Dirección NVA › Info de la página pública › Avisos) ----------
-// partidos/avisos.json: { avisos: [{ id, v, titulo, html, equipos: [id publicado], desde, hasta }] }
+// partidos/avisos.json: { avisos: [{ id, v, titulo, html, equipos: [id publicado], desde, hasta, imagen }] }
+// imagen (opcional): Info/avisos/<archivo> → partidos/avisos/<archivo> (solo se descargan las nuevas).
 // Se publican en cada ejecución (no hace falta «Publicar ahora»): cada aviso tiene su periodo
 // y la página solo enseña los que están dentro. Los terminados no se publican.
 // El HTML se vuelve a limpiar aquí: solo etiquetas sencillas, colores y enlaces https/mailto/tel.
@@ -527,6 +528,7 @@ async function publicarAvisos() {
   const idDe = new Map([...CLAVE_DE].map(([id, k]) => [k, id]));
   const fechaOk = f => /^\d{4}-\d{2}-\d{2}$/.test(String(f || ""));
   const avisos = [];
+  const dirImg = path.join(SALIDA, "avisos"), imgUsadas = new Set();
   for (const a of ((d && Array.isArray(d.avisos)) ? d.avisos : [])) {
     if (!a || !a.titulo || !fechaOk(a.desde) || !fechaOk(a.hasta) || a.hasta < hoyStr) continue;
     const html = limpiarHtmlAviso(String(a.html || "").slice(0, 40000));
@@ -534,13 +536,25 @@ async function publicarAvisos() {
     const equipos = claves.map(k => idDe.get(String(k))).filter(Boolean);
     if (claves.length && !equipos.length) { console.warn(`Aviso «${a.titulo}»: ninguno de sus equipos está en la página.`); continue; }
     const titulo = String(a.titulo).slice(0, 80);
-    const v = crypto.createHash("sha1").update(JSON.stringify([titulo, html, equipos, a.desde, a.hasta])).digest("hex").slice(0, 10);
-    avisos.push({ id: String(a.id || v).replace(/[^a-zA-Z0-9_-]/g, "").slice(0, 40) || v, v, titulo, html, equipos, desde: a.desde, hasta: a.hasta });
+    let imagen = "";
+    const rImg = String(a.imagen || "");
+    if (/^Info\/avisos\/[^/]+\.(jpe?g|png|webp)$/i.test(rImg)) {
+      const ext = path.extname(rImg).toLowerCase(), nombre = slug(path.basename(rImg, ext)) + ext, f = path.join(dirImg, nombre);
+      if (!fs.existsSync(f)) {
+        const bin = await leerBinario(rImg);
+        if (bin) { fs.mkdirSync(dirImg, { recursive: true }); fs.writeFileSync(f, bin); }
+        else console.warn(`Aviso «${a.titulo}»: no se pudo descargar ${rImg}`);
+      }
+      if (fs.existsSync(f)) { imgUsadas.add(nombre); imagen = "avisos/" + nombre; }
+    }
+    const v = crypto.createHash("sha1").update(JSON.stringify([titulo, html, equipos, a.desde, a.hasta, imagen])).digest("hex").slice(0, 10);
+    avisos.push({ id: String(a.id || v).replace(/[^a-zA-Z0-9_-]/g, "").slice(0, 40) || v, v, titulo, html, equipos, desde: a.desde, hasta: a.hasta, ...(imagen && { imagen }) });
   }
   avisos.sort((x, y) => (y.desde + y.hasta).localeCompare(x.desde + x.hasta));
   const f = path.join(SALIDA, "avisos.json");
   const texto = JSON.stringify({ avisos }, null, 1) + "\n";
   if (!fs.existsSync(f) || fs.readFileSync(f, "utf8") !== texto) fs.writeFileSync(f, texto);
+  if (fs.existsSync(dirImg)) for (const n of fs.readdirSync(dirImg)) if (!imgUsadas.has(n)) fs.unlinkSync(path.join(dirImg, n));
   console.log(`Avisos: ${avisos.length}.`);
 }
 

@@ -783,9 +783,11 @@ body.visor-abierto{overflow:hidden}
     const v = document.getElementById("vista");
     if (!eqs.length) { v.innerHTML = vistaClub(); return; }
     const vista = tab === "clasif" ? vistaClasificacion : tab === "cuadrante" ? vistaCuadrante : tab === "entrenos" ? vistaEntrenos : vistaPartidos;
-    const av = eqs.map(avisos), rojo = k => (k === "partidos" && av.some(a => a.partido)) || (k === "entrenos" && av.some(a => a.entreno));
+    // Entrenos solo con festivos: pestaña normal con un punto rojo (Vic, 2026-12-20)
+    const av = eqs.map(avisos), rojo = k => (k === "partidos" && av.some(a => a.partido)) || (k === "entrenos" && av.some(a => a.entreno && !a.festivo));
+    const punto = k => k === "entrenos" && !rojo(k) && av.some(a => a.festivo);
     v.innerHTML = `<div class="tabs" role="tablist">
-        ${[["partidos", "Partidos"], ["clasif", "Clasificación"], ["cuadrante", "Cuadrante"], ["entrenos", "Entrenos"]].map(([k, t]) => `<button type="button" role="tab" class="tab${tab === k ? " on" : ""}${rojo(k) ? " cambio" : ""}" aria-selected="${tab === k}" data-tab="${k}"${rojo(k) ? ` title="Hay cambios"` : ""}>${rojo(k) ? "⚠️ " : ""}${t}</button>`).join("")}
+        ${[["partidos", "Partidos"], ["clasif", "Clasificación"], ["cuadrante", "Cuadrante"], ["entrenos", "Entrenos"]].map(([k, t]) => `<button type="button" role="tab" class="tab${tab === k ? " on" : ""}${rojo(k) ? " cambio" : ""}" aria-selected="${tab === k}" data-tab="${k}"${rojo(k) ? ` title="Hay cambios"` : ""}>${rojo(k) ? "⚠️ " : ""}${t}${punto(k) ? `<span class="punto-fest" role="img" aria-label="Sin entreno por festivo"></span>` : ""}</button>`).join("")}
       </div>` + (tab === "partidos" ? NOTA : "") + eqs.map(eq => (eqs.length > 1 ? `<div class="eq-tit">${esc(eq.nombre)} · ${esc(eq.categoria)}</div>` : "") + vista(eq)).join("");
     ajustarNombres();
   }
@@ -830,7 +832,7 @@ body.visor-abierto{overflow:hidden}
     if (a === "equipo") {
       abierto = false; tab = "partidos"; semana = 0;
       const av = eq ? avisos(eq) : {};
-      if (av.entreno && !av.partido) {   // solo cambia el entreno: se abre «Entrenos» en la semana del cambio
+      if (av.entreno && !av.festivo && !av.partido) {   // solo cambia el entreno: se abre «Entrenos» en la semana del cambio
         tab = "entrenos";
         semana = Math.max(0, Math.min(MAX_SEMANAS, Math.floor(Math.round((fecha(av.entreno) - fecha(lunesSemana())) / 864e5) / 7)));
       }

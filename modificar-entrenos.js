@@ -163,12 +163,10 @@
     area.scrollLeft += r2.left + fx * r2.width - cx;
     area.scrollTop += r2.top + fy * r2.height - cy;
   }
-  // En vertical el dibujo saldría muy pequeño: se amplía hasta llenar el alto (empieza por el lunes)
+  // Al abrir se ve el calendario entero (zoom 1), también si el móvil aún estaba en vertical al calcularlo
   function zoomInicial() {
-    const cv = $("edCanvas"), area = $("edArea");
-    if (!cv.width || area.clientHeight <= area.clientWidth) { zoom = 1; tamano(); return; }
-    const base = Math.min(area.clientWidth, area.clientHeight * cv.width / cv.height);
-    zoom = Math.max(ZMIN, Math.min(ZMAX, area.clientHeight / (base * cv.height / cv.width)));
+    const area = $("edArea");
+    zoom = 1;
     tamano();
     area.scrollLeft = 0; area.scrollTop = 0;
   }

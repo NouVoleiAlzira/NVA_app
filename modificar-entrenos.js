@@ -619,6 +619,7 @@
     if (typeof hz === "undefined" || !window.nvaEntrenosDelDia) { nvaAviso("Los horarios todavía se están cargando. Inténtalo en unos segundos."); return; }
     if (!equipos().length) { nvaAviso("No hay horarios de entrenamiento. Créalos en «Horarios de entrenamiento»."); return; }
     semana = 0; zoom = 1; limpiar();
+    if (window.nvaLeerPublicada) window.nvaLeerPublicada();
     if (!$("edFull")) crear();
     abierto = true;
     document.body.classList.add("ed-abierta");

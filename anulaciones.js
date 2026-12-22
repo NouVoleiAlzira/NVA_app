@@ -250,20 +250,14 @@
   window.nvaElegirMotivo = elegirMotivo;
 
   // ---------- Cambios pendientes de publicar en la página pública ----------
-  // Cada cambio guardado desde este dispositivo se apunta; cuentan los que son
-  // posteriores a la última publicación (botón «Publicar» o la automática de
-  // las 08:15, 14:15 y 21:15).
+  // Cada cambio guardado desde este dispositivo se apunta (con su hora) y
+  // cuentan los que son posteriores a la última publicación de verdad: la del
+  // botón «Publicar» o la hora «actualizado» de partidos/datos.json, que pone
+  // la tarea automática cuando sube datos nuevos. Antes se suponía que la
+  // automática había salido a las 08:20, 14:20 y 21:20, pero GitHub la retrasa
+  // a veces varias horas: al volver a entrar en la app el contador se ponía a 0
+  // con los cambios aún sin publicar.
   const LS_PUB = "NVA_PUBLICAR";
-  function ultimaAutomatica() {
-    const ahora = new Date();
-    for (let dd = 0; dd < 2; dd++) {
-      for (const [h, m] of [[21, 20], [14, 20], [8, 20]]) {
-        const t = new Date(ahora); t.setDate(t.getDate() - dd); t.setHours(h, m, 0, 0);
-        if (t <= ahora) return t.getTime();
-      }
-    }
-    return 0;
-  }
   function avisarPendientes() { try { document.dispatchEvent(new Event("nva-publicar")); } catch (e) {} }
   function apuntarPendiente() {
     const p = lsGet(LS_PUB, { c: [], p: 0 });
@@ -272,10 +266,27 @@
   }
   window.nvaPendientesPublicar = function () {
     const p = lsGet(LS_PUB, { c: [], p: 0 });
-    const desde = Math.max(p.p || 0, ultimaAutomatica());
+    const desde = Math.max(p.p || 0, p.s || 0);
     return (p.c || []).filter(t => t > desde).length;
   };
-  setInterval(avisarPendientes, 5 * 60 * 1000);   // por si pasa la hora de la publicación automática
+  // Hora de la última publicación que ya está en la página pública
+  let leyendoPublicada = false;
+  async function leerPublicada() {
+    if (leyendoPublicada || !navigator.onLine) return;
+    leyendoPublicada = true;
+    try {
+      const r = await fetch("partidos/datos.json", { cache: "no-cache" });
+      if (!r.ok) return;
+      const t = Date.parse((await r.json()).actualizado || "");
+      const p = lsGet(LS_PUB, { c: [], p: 0 });
+      if (t && t > (p.s || 0)) { p.s = t; lsSet(LS_PUB, p); }
+    } catch (e) { /* sin conexión: se queda la última conocida */ }
+    finally { leyendoPublicada = false; avisarPendientes(); }
+  }
+  window.nvaLeerPublicada = leerPublicada;
+  window.addEventListener("load", () => setTimeout(leerPublicada, 1500));
+  document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") leerPublicada(); });
+  setInterval(() => { if (document.visibilityState === "visible") leerPublicada(); }, 10 * 60 * 1000);
 
   function pintarMotivoEntrenos() {
     const el = document.getElementById("anulMotivo");

@@ -1,24 +1,16 @@
   // ---------------------------------------------------------------------
   //  GIRAR A HORIZONTAL (ventanas a pantalla completa del móvil)
-  //  En la app instalada se intenta girar sin pedir pantalla completa: así
-  //  Chrome no enseña su aviso «para salir de la pantalla completa, arrastra
-  //  desde la parte superior…». Si el móvil no deja girar así (o es una
-  //  pestaña del navegador), se pide pantalla completa y se gira.
-  //  Devuelve true si se pidió pantalla completa.
+  //  Nunca se pide pantalla completa al navegador: Chrome enseña entonces su
+  //  aviso «para salir de la pantalla completa, arrastra desde la parte
+  //  superior…». Se intenta bloquear el giro en horizontal y, si el móvil no
+  //  deja, cada ventana se gira 90° con CSS. Devuelve true si se pudo girar.
   // ---------------------------------------------------------------------
   window.nvaPonerHorizontal = async function () {
     const so = screen.orientation;
-    const instalada = (window.matchMedia && matchMedia("(display-mode: standalone), (display-mode: fullscreen)").matches) || navigator.standalone === true;
-    if (instalada && so && so.lock) {
-      try { await so.lock("landscape"); return false; } catch (e) { /* se prueba con pantalla completa */ }
+    if (so && so.lock) {
+      try { await so.lock("landscape"); return true; } catch (e) { /* sin giro: CSS */ }
     }
-    let completa = false;
-    try {
-      const de = document.documentElement;
-      if (de.requestFullscreen && !document.fullscreenElement) { await de.requestFullscreen({ navigationUI: "hide" }); completa = true; }
-    } catch (e) { /* sin pantalla completa */ }
-    try { if (so && so.lock) await so.lock("landscape"); } catch (e) { /* sin giro */ }
-    return completa;
+    return false;
   };
 
   // ---------------------------------------------------------------------
@@ -4934,7 +4926,7 @@
     }
     renderWeekCalendar();
     if (on) {
-      if (await nvaPonerHorizontal()) wkPantalla = true;   // sin bloqueo de giro: se gira con CSS
+      await nvaPonerHorizontal();   // sin bloqueo de giro: se gira con CSS
       if (wkAmpliado) setTimeout(renderWeekCalendar, 250);   // tras el giro cambia el tamaño
     } else {
       try { if (screen.orientation && screen.orientation.unlock) screen.orientation.unlock(); } catch (e) {}

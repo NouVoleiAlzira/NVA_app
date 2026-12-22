@@ -90,7 +90,8 @@
     // lista no se ve (p. ej. oculta) sale en el centro de la pantalla
     const r = sel.getBoundingClientRect();
     const ancho = window.innerWidth, alto = window.innerHeight;
-    const pegada = r.width > 0 && r.height > 0 && r.bottom > 0 && r.top < alto;
+    // Con una ventana girada 90° con CSS (body.nva-girada) sale en el centro, girada también
+    const pegada = !document.body.classList.contains("nva-girada") && r.width > 0 && r.height > 0 && r.bottom > 0 && r.top < alto;
     if (pegada) {
       capa.classList.add("nva-sel-pegada");
       const w = Math.min(Math.max(r.width, 220), ancho - 16);

@@ -630,7 +630,7 @@
       document.body.appendChild(ov);
       document.body.classList.add("cp-tl-abierta");
       renderMatches();
-      if (await nvaPonerHorizontal()) tlPantalla = true;   // sin bloqueo de giro: se gira con CSS
+      await nvaPonerHorizontal();   // sin bloqueo de giro: se gira con CSS
     } else {
       const ov = document.getElementById("cpTlFull");
       if (tlSitio && tlSitio.parentNode) { tlSitio.parentNode.insertBefore(tl, tlSitio); tlSitio.remove(); }

@@ -1076,6 +1076,26 @@ body.ed-abierta { overflow: hidden; }
   .ed-panel { width: auto; max-height: 46%; flex: none; }
   .ed-area { flex: 1; }
 }
+/* Móvil en vertical que no deja bloquear el giro: la ventana se gira 90° con CSS
+   (no se pide pantalla completa, para que Chrome no saque su aviso) y se usa la
+   distribución en horizontal. Las ventanas que se abren encima, giradas también. */
+@media (orientation: portrait) and (max-width: 900px) {
+  body.ed-girada .ed-full {
+    inset: auto; top: 0; left: 100vw; width: 100vh; width: 100dvh; height: 100vw; transform-origin: top left; transform: rotate(90deg);
+    padding: max(6px, env(safe-area-inset-right)) max(8px, env(safe-area-inset-bottom)) max(6px, env(safe-area-inset-left)) max(8px, env(safe-area-inset-top));
+  }
+  body.ed-girada .ed-barra { flex-wrap: nowrap; overflow-x: auto; }
+  body.ed-girada .ed-ayuda { display: flex; }
+  body.ed-girada .ed-cuerpo { flex-direction: row; }
+  body.ed-girada .ed-panel { width: 270px; max-height: none; padding: 10px; gap: 6px; }
+  body.ed-girada .ed-panel h3 { font-size: 1.05rem; }
+  body.ed-girada .ed-btn { min-height: 34px; font-size: .8rem; }
+  body.ed-girada .ed-red, body.ed-girada .ed-pil, body.ed-girada .ed-barra .ed-equipo { height: 32px; min-height: 32px; }
+  body.ed-girada .ed-red { width: 32px; }
+  body.nva-girada .modal-backdrop .modal-box,
+  body.nva-girada .nva-dlg-box,
+  body.nva-girada .nva-sel-box { rotate: 90deg; max-width: min(420px, 90vh); }
+}
 .rp-grupo-tit { color: var(--txt-1); border-bottom-color: var(--borde-fuerte); }
 .av-cfg-tit { color: var(--txt-1); }
 .av-tipo { border-color: var(--borde-fuerte); color: var(--txt-1); background: var(--sf-fila); }

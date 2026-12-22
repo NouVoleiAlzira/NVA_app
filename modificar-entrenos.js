@@ -623,13 +623,9 @@
     document.body.classList.add("ed-abierta");
     pintar();
     zoomInicial();
-    // En el móvil: pantalla completa y en horizontal (si el móvil lo permite)
+    // En el móvil: en horizontal (en la app instalada sin pedir pantalla completa, para que no salga el aviso de Chrome)
     if (window.matchMedia && matchMedia("(pointer: coarse)").matches) {
-      try {
-        const de = document.documentElement;
-        if (de.requestFullscreen && !document.fullscreenElement) { await de.requestFullscreen({ navigationUI: "hide" }); pantalla = true; }
-        if (screen.orientation && screen.orientation.lock) await screen.orientation.lock("landscape");
-      } catch (e) { /* sin giro: se usa en vertical */ }
+      if (await nvaPonerHorizontal()) pantalla = true;   // sin giro: se usa en vertical
       setTimeout(() => { if (abierto) { dibujar(); zoomInicial(); } }, 300);
     }
   };

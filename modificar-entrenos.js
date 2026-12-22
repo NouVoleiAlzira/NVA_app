@@ -90,7 +90,7 @@
       else if (a === "zMenos" || a === "zMas") { const r = $("edArea").getBoundingClientRect(); ponerZoom(zoom * (a === "zMas" ? 1.4 : 1 / 1.4), r.left + r.width / 2, r.top + r.height / 2); }
       else if (a === "partidos") window.openDeselPartidos();
       else if (a === "equipos") window.openDeselEquipos();
-      else if (a === "publicar") window.nvaActualizarPaginaPublica(b);
+      else if (a === "publicar") window.nvaActualizarPaginaPublica(b, true);
       else if (a === "cerrar") window.closeModEntrenos();
     });
     $("edEquipo").addEventListener("change", e => { filtro = e.target.value; pintar(); });
@@ -619,7 +619,7 @@
     if (typeof hz === "undefined" || !window.nvaEntrenosDelDia) { nvaAviso("Los horarios todavía se están cargando. Inténtalo en unos segundos."); return; }
     if (!equipos().length) { nvaAviso("No hay horarios de entrenamiento. Créalos en «Horarios de entrenamiento»."); return; }
     semana = 0; zoom = 1; limpiar();
-    if (window.nvaLeerPublicada) window.nvaLeerPublicada();
+    if (window.nvaRecargarPublicadas) window.nvaRecargarPublicadas();
     if (!$("edFull")) crear();
     abierto = true;
     document.body.classList.add("ed-abierta");

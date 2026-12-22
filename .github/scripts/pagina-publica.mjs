@@ -12,7 +12,8 @@
 //    · clasificación (PDF de la federación, Calendarios/<equipo>.pdf)
 //    · horario de entrenamientos: día, hora y lugar (Horarios.json)
 //    · entrenamientos y partidos anulados con su motivo, SIN quién lo anuló
-//      (Historial/anulaciones.json)
+//      (Historial/anulaciones_publicadas.json: lo publicado a mano con
+//      «Publicar»; si no existe, Historial/anulaciones.json)
 //    · comentarios que el club escribe para un entreno concreto (solo el
 //      texto, SIN quién lo escribió; Historial/anulaciones.json)
 //    · escudos (Escudos/escudos.json y sus imágenes)
@@ -276,7 +277,12 @@ async function main() {
   const config = await leerJson("configuracion.json", {});
   const cp = await leerJson("CalendarioPartidos.json", { teams: {} });
   const hz = await leerJson("Horarios.json", {});
-  const anul = await leerJson("Historial/anulaciones.json", {});
+  // Anulaciones, cambios y comentarios de entrenos: solo lo publicado a mano con
+  // «Publicar» en Modificar entrenamientos (copia en anulaciones_publicadas.json).
+  // Mientras no exista esa copia se usa lo guardado, como antes.
+  let anul = await leerJson("Historial/anulaciones_publicadas.json", null);
+  if (anul) console.log(`Anulaciones: las publicadas${anul.publicado ? " el " + anul.publicado.t : ""}.`);
+  else { anul = await leerJson("Historial/anulaciones.json", {}); console.log("Anulaciones: aún no hay copia publicada, se usan las guardadas."); }
   const esc = await leerJson("Escudos/escudos.json", {});
   const hoy = hoyMadrid();
 

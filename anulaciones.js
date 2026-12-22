@@ -35,8 +35,8 @@
   const esc = escapeHtml, b64dec = b64_to_utf8, b64enc = utf8_to_b64;   // de app.js
   function ymd(d) { return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0"); }
   function fmt(f) { const d = new Date(f + "T12:00:00"); return DIAS[(d.getDay() + 6) % 7] + " " + d.getDate() + "/" + (d.getMonth() + 1); }
-  function vacio() { return { entrenos: {}, dias: {}, partidos: {}, equipos: {}, cambios: {}, comentarios: {}, comoPartido: {}, deshechos: [] }; }
-  function norm(d) { d = Object.assign(vacio(), d || {}); ["entrenos", "dias", "partidos", "equipos", "cambios", "comentarios", "comoPartido"].forEach(k => { if (typeof d[k] !== "object" || !d[k]) d[k] = {}; }); if (!Array.isArray(d.deshechos)) d.deshechos = []; return d; }
+  function vacio() { return { entrenos: {}, dias: {}, partidos: {}, equipos: {}, cambios: {}, comentarios: {}, comoPartido: {}, deshechos: [], mod: {} }; }
+  function norm(d) { d = Object.assign(vacio(), d || {}); ["entrenos", "dias", "partidos", "equipos", "cambios", "comentarios", "comoPartido", "mod"].forEach(k => { if (typeof d[k] !== "object" || !d[k] || Array.isArray(d[k])) d[k] = {}; }); if (!Array.isArray(d.deshechos)) d.deshechos = []; return d; }
 
   let datos = norm(lsGet(LS, null));
   const pkey = (team, date, rival) => team + "|" + date + "|" + (rival || "");
@@ -155,20 +155,20 @@
   }
 
   // ---------- GitHub ----------
-  function url(g) { return `https://api.github.com/repos/${g.user}/${g.repo}/contents/${FILE}`; }
-  async function leer(g) {
-    const r = await fetch(url(g), { headers: { Authorization: `token ${g.token}` }, cache: "no-store" });
-    if (r.status === 404) return { sha: "", data: vacio() };
+  function url(g, archivo) { return `https://api.github.com/repos/${g.user}/${g.repo}/contents/${archivo || FILE}`; }
+  async function leer(g, archivo) {
+    const r = await fetch(url(g, archivo), { headers: { Authorization: `token ${g.token}` }, cache: "no-store" });
+    if (r.status === 404) return { sha: "", data: archivo ? null : vacio() };
     if (!r.ok) throw new Error("GET " + r.status);
     const j = await r.json();
-    let data = vacio();
+    let data = archivo ? null : vacio();
     try { data = norm(JSON.parse(b64dec(j.content))); } catch (e) {}
     return { sha: j.sha, data };
   }
   // Aplica un cambio sobre la versión más reciente de GitHub (o solo en local si no hay conexión)
   let cola = Promise.resolve();
   function cambiar(fn, mensaje) {
-    fn(datos); lsSet(LS, datos); redibujar();
+    fn(datos); lsSet(LS, datos); redibujar(); avisarPendientes();
     cola = cola.then(async () => {
       const g = gh();
       if (!navigator.onLine || !g || !g.user || !g.token) return;
@@ -178,7 +178,7 @@
         const body = { message: mensaje, content: b64enc(JSON.stringify(data, null, 1)) };
         if (sha) body.sha = sha;
         const r = await fetch(url(g), { method: "PUT", headers: { Authorization: `token ${g.token}`, "Content-Type": "application/json" }, body: JSON.stringify(body) });
-        if (r.ok) { datos = data; lsSet(LS, datos); redibujar(); return; }
+        if (r.ok) { datos = data; lsSet(LS, datos); redibujar(); avisarPendientes(); return; }
         if (r.status !== 409 && r.status !== 422) return;
       }
     }).catch(() => {});
@@ -188,6 +188,7 @@
     const g = gh();
     if (!navigator.onLine || !g || !g.user || !g.token) return;
     try { datos = (await leer(g)).data; lsSet(LS, datos); redibujar(); } catch (e) {}
+    avisarPendientes();
   }
   window.nvaRecargarAnulaciones = cargar;
 
@@ -217,9 +218,9 @@
     anotar((anular ? "🚫 Día anulado (todos los entrenamientos)" + conMotivo(motivo) + ": " : "↩ Día reactivado: ") + fmt(date), { tipo: "dia", date, anular: !anular, motivo });
   };
   function aplicar(op) {
-    apuntarPendiente();
     const fn = d => (op.tipo === "lote" ? op.ops : [op]).forEach(op => {
       const q = quien(op.anular ? op.motivo : "");
+      marcarAutor(d, op, q);
       if (op.tipo === "entreno") { const k = op.team + "|" + op.date; if (op.anular) d.entrenos[k] = q; else delete d.entrenos[k]; }
       else if (op.tipo === "dia") { if (op.anular) d.dias[op.date] = q; else delete d.dias[op.date]; }
       else if (op.tipo === "equipo") { if (op.anular) d.equipos[op.team] = q; else delete d.equipos[op.team]; }
@@ -250,43 +251,120 @@
   window.nvaElegirMotivo = elegirMotivo;
 
   // ---------- Cambios pendientes de publicar en la página pública ----------
-  // Cada cambio guardado desde este dispositivo se apunta (con su hora) y
-  // cuentan los que son posteriores a la última publicación de verdad: la del
-  // botón «Publicar» o la hora «actualizado» de partidos/datos.json, que pone
-  // la tarea automática cuando sube datos nuevos. Antes se suponía que la
-  // automática había salido a las 08:20, 14:20 y 21:20, pero GitHub la retrasa
-  // a veces varias horas: al volver a entrar en la app el contador se ponía a 0
-  // con los cambios aún sin publicar.
-  const LS_PUB = "NVA_PUBLICAR";
+  // La página pública (también la tarea automática de las 08:15, 14:15 y 21:15,
+  // que sigue poniendo partidos y resultados) solo enseña las anulaciones,
+  // cambios y comentarios de entrenos que se han publicado a mano con
+  // «Publicar»: esa copia es Historial/anulaciones_publicadas.json.
+  // Pendientes = diferencias entre lo guardado (de cualquier usuario) y esa copia.
+  // Quién hizo cada cambio: mod["sección#clave"] = { t, usuario } (también al quitar).
+  const FILE_PUB = "Historial/anulaciones_publicadas.json";
+  const LS_PUBLICADAS = "NVA_ANULACIONES_PUBLICADAS";
+  const SECCIONES = ["entrenos", "dias", "partidos", "cambios", "comentarios", "comoPartido"];   // «equipos» no sale en la página pública
+  try { localStorage.removeItem("NVA_PUBLICAR"); } catch (e) {}   // contador anterior (por dispositivo)
+  let publicadas = lsGet(LS_PUBLICADAS, null);
+  function claveOp(op) {
+    if (op.tipo === "entreno") return ["entrenos", op.team + "|" + op.date];
+    if (op.tipo === "dia") return ["dias", op.date];
+    if (op.tipo === "equipo") return ["equipos", op.team];
+    if (op.tipo === "partido") return ["partidos", pkey(op.team, op.date, op.rival)];
+    if (op.tipo === "cambio") return ["cambios", ckey(op.team, op.date, op.id)];
+    if (op.tipo === "comentario") return ["comentarios", ckey(op.team, op.date, op.id)];
+    if (op.tipo === "comoPartido") return ["comoPartido", ckey(op.team, op.date, op.id)];
+    return null;
+  }
+  function marcarAutor(d, op, q) {
+    const c = claveOp(op);
+    if (!c) return;
+    d.mod = d.mod || {};
+    d.mod[c[0] + "#" + c[1]] = { t: q.t, usuario: q.usuario };
+    // Solo lo de los últimos 120 días (para que el archivo no crezca sin fin)
+    const lim = new Date(Date.now() - 120 * 864e5).toISOString();
+    Object.keys(d.mod).forEach(k => { if (!d.mod[k] || (d.mod[k].t || "") < lim) delete d.mod[k]; });
+  }
+  const sinAutor = v => { if (!v || typeof v !== "object") return v; const o = Object.assign({}, v); delete o.t; delete o.usuario; return JSON.stringify(o); };
+  // Diferencias entre lo guardado y lo publicado: [{ sec, k, valor (null = quitado), usuario, t }]
+  function diferencias(vivo, pub) {
+    if (!pub) return [];
+    const out = [];
+    SECCIONES.forEach(sec => {
+      const a = vivo[sec] || {}, b = pub[sec] || {};
+      new Set(Object.keys(a).concat(Object.keys(b))).forEach(k => {
+        if (sinAutor(a[k]) === sinAutor(b[k])) return;
+        const m = (vivo.mod || {})[sec + "#" + k] || a[k] || {};
+        out.push({ sec, k, valor: a[k] || null, usuario: m.usuario || "", t: m.t || "" });
+      });
+    });
+    return out.sort((x, y) => (x.t || "") < (y.t || "") ? -1 : 1);
+  }
+  function describir(x) {
+    const p = x.k.split("|"), q = x.valor;
+    if (x.sec === "dias") return (q ? "🚫 Día anulado: " : "↩ Día reactivado: ") + fmt(x.k);
+    if (x.sec === "entrenos") return (q ? "🚫 Entreno anulado: " : "↩ Entreno reactivado: ") + p[0] + " · " + fmt(p[1]);
+    if (x.sec === "partidos") return (q ? "🚫 Partido anulado: " : "↩ Partido reactivado: ") + p[0] + " · " + fmt(p[1]) + (p[2] ? " · " + p[2] : "");
+    const eq = p.slice(0, -2).join("|"), f = p[p.length - 2];
+    if (x.sec === "cambios") return (q ? "✏️ Entreno cambiado: " : "↩ Entreno a su horario: ") + eq + " · " + fmt(f) + (q ? " → " + fmt(q.fecha) + " " + q.start : "");
+    if (x.sec === "comentarios") return (q ? "💬 Comentario: " : "💬 Comentario quitado: ") + eq + " · " + fmt(f);
+    if (x.sec === "comoPartido") return (q ? "🏐 Entreno que es partido: " : "↩ Vuelve a ser entreno: ") + eq + " · " + fmt(f);
+    return x.k;
+  }
   function avisarPendientes() { try { document.dispatchEvent(new Event("nva-publicar")); } catch (e) {} }
-  function apuntarPendiente() {
-    const p = lsGet(LS_PUB, { c: [], p: 0 });
-    p.c = (p.c || []).concat(Date.now()).slice(-200);
-    lsSet(LS_PUB, p); avisarPendientes();
+  window.nvaPendientesPublicar = () => diferencias(datos, publicadas).length;
+  async function cargarPublicadas() {
+    const g = gh();
+    if (!navigator.onLine || !g || !g.user || !g.token) return;
+    try { const r = await leer(g, FILE_PUB); publicadas = r.data; lsSet(LS_PUBLICADAS, publicadas); } catch (e) {}
+    avisarPendientes();
   }
-  window.nvaPendientesPublicar = function () {
-    const p = lsGet(LS_PUB, { c: [], p: 0 });
-    const desde = Math.max(p.p || 0, p.s || 0);
-    return (p.c || []).filter(t => t > desde).length;
-  };
-  // Hora de la última publicación que ya está en la página pública
-  let leyendoPublicada = false;
-  async function leerPublicada() {
-    if (leyendoPublicada || !navigator.onLine) return;
-    leyendoPublicada = true;
-    try {
-      const r = await fetch("partidos/datos.json", { cache: "no-cache" });
-      if (!r.ok) return;
-      const t = Date.parse((await r.json()).actualizado || "");
-      const p = lsGet(LS_PUB, { c: [], p: 0 });
-      if (t && t > (p.s || 0)) { p.s = t; lsSet(LS_PUB, p); }
-    } catch (e) { /* sin conexión: se queda la última conocida */ }
-    finally { leyendoPublicada = false; avisarPendientes(); }
+  // Al volver a la app: lo que hayan guardado o publicado otros usuarios
+  document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") { cargar(); cargarPublicadas(); } });
+  setInterval(() => { if (document.visibilityState === "visible") { cargar(); cargarPublicadas(); } }, 5 * 60 * 1000);
+  window.nvaRecargarPublicadas = () => { cargar(); return cargarPublicadas(); };
+
+  // Antes de publicar: guarda la copia publicada. Si hay cambios de otros
+  // usuarios sin publicar, se pregunta si van también o solo los propios.
+  // Devuelve false si se cancela o no se ha podido guardar.
+  async function guardarPublicadas() {
+    const g = gh();
+    if (!g || !g.user || !g.token) return false;
+    await cola;   // que se terminen de subir los cambios de este dispositivo
+    const yo = window.nvaUsuario ? window.nvaUsuario() : "";
+    for (let i = 0; i < 3; i++) {
+      const vivo = (await leer(g)).data;
+      const { sha, data: pub0 } = await leer(g, FILE_PUB);
+      datos = vivo; lsSet(LS, datos);
+      const difs = diferencias(vivo, pub0 || vacio());
+      const otros = difs.filter(x => x.usuario !== yo);
+      let lista = difs;
+      if (i === 0 && otros.length && pub0) {   // la primera vez (sin copia) se publica todo sin preguntar
+        const txt = otros.slice(0, 12).map(x => "• " + describir(x) + (x.usuario ? " (" + x.usuario + ")" : "")).join("\n") + (otros.length > 12 ? "\n… y " + (otros.length - 12) + " más" : "");
+        const mios = difs.length - otros.length;
+        const r = await nvaElegir("Hay " + otros.length + (otros.length === 1 ? " cambio de otro usuario" : " cambios de otros usuarios") + " sin publicar:\n\n" + txt + "\n\n¿Qué quieres publicar?", [
+          { valor: "todo", texto: "Publicar todo (" + difs.length + ")", ico: "🔄" },
+          ...(mios ? [{ valor: "mios", texto: "Solo los míos (" + mios + ")", ico: "👤" }] : [])
+        ], { titulo: "Cambios de otros usuarios" });
+        if (r !== "todo" && r !== "mios") return false;
+        if (r === "mios") lista = difs.filter(x => x.usuario === yo);
+        guardarPublicadas.eleccion = r;
+      } else if (i > 0 && guardarPublicadas.eleccion === "mios") lista = difs.filter(x => x.usuario === yo);
+      // Copia nueva: la publicada + los cambios elegidos (si no había copia, todo lo de ahora)
+      let nueva;
+      if (!pub0 || lista === difs) { nueva = JSON.parse(JSON.stringify(vivo)); }
+      else {
+        nueva = JSON.parse(JSON.stringify(pub0));
+        lista.forEach(x => { nueva[x.sec] = nueva[x.sec] || {}; if (x.valor) nueva[x.sec][x.k] = x.valor; else delete nueva[x.sec][x.k]; });
+      }
+      nueva.equipos = vivo.equipos; nueva.deshechos = []; delete nueva.mod;
+      nueva.publicado = { t: new Date().toISOString(), usuario: yo };
+      const body = { message: "Anulaciones publicadas", content: b64enc(JSON.stringify(nueva, null, 1)) };
+      if (sha) body.sha = sha;
+      const r = await fetch(url(g, FILE_PUB), { method: "PUT", headers: { Authorization: `token ${g.token}`, "Content-Type": "application/json" }, body: JSON.stringify(body) });
+      if (r.ok) { publicadas = norm(nueva); lsSet(LS_PUBLICADAS, publicadas); delete guardarPublicadas.eleccion; avisarPendientes(); return true; }
+      if (r.status !== 409 && r.status !== 422) break;
+    }
+    delete guardarPublicadas.eleccion;
+    nvaAviso("No se han podido guardar los cambios a publicar. Inténtalo otra vez en unos segundos.");
+    return false;
   }
-  window.nvaLeerPublicada = leerPublicada;
-  window.addEventListener("load", () => setTimeout(leerPublicada, 1500));
-  document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") leerPublicada(); });
-  setInterval(() => { if (document.visibilityState === "visible") leerPublicada(); }, 10 * 60 * 1000);
 
   function pintarMotivoEntrenos() {
     const el = document.getElementById("anulMotivo");
@@ -404,7 +482,9 @@
   // partidos, anulaciones…) en vez de esperar a las 08:15, 14:15 o 21:15.
   // El token de GitHub está en el servidor (función lanzar-tarea), nunca aquí.
   let lanzandoPublica = false;
-  window.nvaActualizarPaginaPublica = async function (boton) {
+  // conEntrenos: botón «Publicar» de Modificar entrenamientos; publica también las
+  // anulaciones, cambios y comentarios de entrenos (los avisos y la info, no).
+  window.nvaActualizarPaginaPublica = async function (boton, conEntrenos) {
     if (lanzandoPublica) return;
     const sb = window.nva && window.nva.cliente;
     if (!sb || !navigator.onLine) { nvaAviso("Sin conexión: no se puede actualizar la página pública ahora."); return; }
@@ -417,13 +497,13 @@
     if (btn) { btn.disabled = true; btn.dataset.txt = btn.innerHTML; btn.innerHTML = "⏳ Actualizando..."; }
     let msg;
     try {
+      if (conEntrenos && !await guardarPublicadas()) return;
       const { error } = await sb.functions.invoke("lanzar-tarea", { body: { ruta: "PaginaPublica" } });
       if (error) {
         let motivo = error.message || String(error);
         try { motivo = (await error.context.json()).error || motivo; } catch (e) { /* sin detalle */ }
         msg = "No se ha podido actualizar la página pública: " + motivo + ".";
       } else {
-        const p = lsGet(LS_PUB, { c: [], p: 0 }); p.p = Date.now(); lsSet(LS_PUB, p); avisarPendientes();
         msg = "✅ Actualizando la página pública.\n\nEn 2 o 3 minutos tendrá los horarios de entrenamiento, partidos y anulaciones de ahora. Si la tienes abierta, recárgala.";
       }
     } catch (e) {
@@ -435,8 +515,8 @@
       // El texto guardado del botón aún llevaba el número de antes: se vuelve a pintar el contador
       avisarPendientes();
     }
-    nvaAviso(msg);
+    if (msg) nvaAviso(msg);
   };
 
-  window.addEventListener("load", () => setTimeout(cargar, 800));
+  window.addEventListener("load", () => setTimeout(() => { cargar(); cargarPublicadas(); }, 800));
 })();

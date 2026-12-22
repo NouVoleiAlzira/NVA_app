@@ -768,7 +768,7 @@
 
   async function pdfLines(file) {
     await ensurePdfJs();
-    return L.pdfLines(await window.pdfjsLib.getDocument({ data: await file.arrayBuffer() }).promise);
+    return L.pdfLines(await window.pdfjsLib.getDocument({ data: await file.arrayBuffer(), isEvalSupported: false }).promise);
   }
 
   async function onFile(input) {

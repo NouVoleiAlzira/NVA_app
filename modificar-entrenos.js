@@ -26,7 +26,7 @@
   let fantasma = null;   // { day, courtId, s, e, texto } sitio nuevo mientras se cambia
   let form = null;       // valores del formulario de cambio { fecha, courtId, start, end }
   let dib = null;        // geometría del último dibujo
-  let abierto = false, pantalla = false, arrastrando = null, sinClick = false;
+  let abierto = false, pantalla = false, sinGiro = false, arrastrando = null, sinClick = false;
 
   const $ = id => document.getElementById(id);
   const esc = s => escapeHtml(String(s == null ? "" : s));   // de app.js
@@ -155,13 +155,37 @@
   }
   function ponerZoom(z, cx, cy) {
     const cv = $("edCanvas"), area = $("edArea");
-    const r = cv.getBoundingClientRect();
-    const fx = (cx - r.left) / r.width, fy = (cy - r.top) / r.height;
+    const r = caja(cv), q = loc(cx, cy);
+    const fx = (q.x - r.left) / r.width, fy = (q.y - r.top) / r.height;
     zoom = Math.max(ZMIN, Math.min(ZMAX, z));
     tamano();
-    const r2 = cv.getBoundingClientRect();
-    area.scrollLeft += r2.left + fx * r2.width - cx;
-    area.scrollTop += r2.top + fy * r2.height - cy;
+    const r2 = caja(cv);
+    area.scrollLeft += r2.left + fx * r2.width - q.x;
+    area.scrollTop += r2.top + fy * r2.height - q.y;
+  }
+  // ---------- Ventana girada 90° con CSS ----------
+  // Si el móvil no deja bloquear el giro en horizontal (no se pide pantalla
+  // completa para que Chrome no saque su aviso), en vertical la ventana se
+  // gira 90° con CSS. Los toques se pasan a las coordenadas de la ventana.
+  const VERTICAL = "(orientation: portrait) and (max-width: 900px)";
+  const girada = () => abierto && sinGiro && window.matchMedia && matchMedia(VERTICAL).matches;
+  function ponerGiro() {
+    const g = girada();
+    document.body.classList.toggle("ed-girada", g);
+    document.body.classList.toggle("nva-girada", g);
+  }
+  // Punto de la pantalla -> coordenadas dentro de la ventana (sin girar)
+  function loc(cx, cy) {
+    if (!girada()) return { x: cx, y: cy };
+    const o = $("edFull").getBoundingClientRect();
+    return { x: cy - o.top, y: o.right - cx };
+  }
+  // Rectángulo de un elemento en esas mismas coordenadas
+  function caja(el) {
+    const r = el.getBoundingClientRect();
+    if (!girada()) return r;
+    const o = $("edFull").getBoundingClientRect();
+    return { left: r.top - o.top, top: o.right - r.right, width: r.height, height: r.width };
   }
   // Al abrir se ve el calendario entero (zoom 1), también si el móvil aún estaba en vertical al calcularlo
   function zoomInicial() {
@@ -202,8 +226,8 @@
 
   // ---------- Toques ----------
   function punto(clientX, clientY) {
-    const cv = $("edCanvas"), r = cv.getBoundingClientRect();
-    return { x: (clientX - r.left) * cv.width / r.width, y: (clientY - r.top) * cv.height / r.height };
+    const cv = $("edCanvas"), r = caja(cv), q = loc(clientX, clientY);
+    return { x: (q.x - r.left) * cv.width / r.width, y: (q.y - r.top) * cv.height / r.height };
   }
   function dentro(px, py, pts) {
     let ins = false;
@@ -616,22 +640,24 @@
   window.openModEntrenos = async function () {
     if (typeof hz === "undefined" || !window.nvaEntrenosDelDia) { nvaAviso("Los horarios todavía se están cargando. Inténtalo en unos segundos."); return; }
     if (!equipos().length) { nvaAviso("No hay horarios de entrenamiento. Créalos en «Horarios de entrenamiento»."); return; }
-    semana = 0; zoom = 1; limpiar();
+    semana = 0; zoom = 1; sinGiro = false; limpiar();
     if (window.nvaRecargarPublicadas) window.nvaRecargarPublicadas();
     if (!$("edFull")) crear();
     abierto = true;
     document.body.classList.add("ed-abierta");
     pintar();
     zoomInicial();
-    // En el móvil: en horizontal (en la app instalada sin pedir pantalla completa, para que no salga el aviso de Chrome)
+    // En el móvil: en horizontal (sin pedir pantalla completa, para que no salga el aviso de Chrome)
     if (window.matchMedia && matchMedia("(pointer: coarse)").matches) {
-      if (await nvaPonerHorizontal()) pantalla = true;   // sin giro: se usa en vertical
+      sinGiro = !(await nvaPonerHorizontal());   // sin giro: la ventana se gira con CSS
+      ponerGiro(); dibujar(); zoomInicial();
       setTimeout(() => { if (abierto) { dibujar(); zoomInicial(); } }, 300);
     }
   };
   window.closeModEntrenos = function () {
     if (!abierto) return;
     abierto = false; limpiar();
+    ponerGiro();
     const ov = $("edFull");
     if (ov) ov.remove();
     document.body.classList.remove("ed-abierta");
@@ -642,7 +668,7 @@
   document.addEventListener("fullscreenchange", () => { if (!document.fullscreenElement && pantalla && abierto) { pantalla = false; window.closeModEntrenos(); } });
   document.addEventListener("keydown", e => { if (e.key === "Escape" && abierto && !document.querySelector(".nva-dlg, .nva-sel, .modal-backdrop.active")) window.closeModEntrenos(); });
   let tRes = null;
-  window.addEventListener("resize", () => { if (!abierto) return; clearTimeout(tRes); tRes = setTimeout(dibujar, 120); });
+  window.addEventListener("resize", () => { if (!abierto) return; clearTimeout(tRes); tRes = setTimeout(() => { ponerGiro(); dibujar(); }, 120); });
 
   // Si llegan cambios (de este u otro dispositivo) se repinta, sin cerrar el formulario
   document.addEventListener("nva-anulaciones", () => {

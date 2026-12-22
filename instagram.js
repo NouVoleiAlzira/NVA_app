@@ -139,6 +139,27 @@
 
   applyVisibility();
   window.addEventListener("load", () => setTimeout(recheckStoredToken, 1500));
+
+  // Lo pesado de Redes Sociales (stories de la semana, editor, carteles y sus estilos, ~300 KB)
+  // no se carga al abrir la app: se pide la primera vez que hace falta.
+  const REDES_JS = ["eventos-estilos.js", "historia-editor.js", "historia-semana.js", "eventos-cartel.js"];
+  let redes = null;
+  window.nvaCargarRedes = function () {
+    if (!redes) redes = REDES_JS.reduce((p, src) => p.then(() => new Promise((ok, ko) => {
+      const s = document.createElement("script");
+      s.src = src;
+      s.onload = ok;
+      s.onerror = () => ko(new Error("No se ha podido cargar " + src + ". Comprueba la conexión."));
+      document.head.appendChild(s);
+    })), Promise.resolve()).catch(e => { redes = null; throw e; });
+    return redes;
+  };
+  // Botones «Crear cartel»: cargan los carteles y luego abren (eventos-cartel.js cambia esta función por la suya)
+  const abrirCartel = async function (...a) {
+    try { await window.nvaCargarRedes(); } catch (e) { window.nvaAviso ? nvaAviso("⚠️ " + e.message) : alert(e.message); return; }
+    if (window.evAbrirCartel !== abrirCartel) return window.evAbrirCartel(...a);
+  };
+  window.evAbrirCartel = abrirCartel;
 })();
 
 /* =====================================================================
@@ -1258,6 +1279,7 @@
   }
 
   async function encajarAuto(it, g) {
+    await window.nvaCargarRedes();
     const sem = window.nvaSemana;
     if (it.grupo === undefined) it.grupo = await sem.grupo(it.img);
     if (!it.grupo) return false;
@@ -1420,7 +1442,14 @@
   const tituloPartido = (id) => { const [eq, , rival] = String(id).split("|"); return `${(eq || "").replace(/\s*\(.*\)\s*$/, "")} – ${rival || ""}`; };
 
   // Botones de la sección: resultados, próximos o evento manual
-  function generar(tipo, formato) {
+  // Carga lo pesado de Redes Sociales; si falla, lo dice y devuelve false
+  async function redesListas() {
+    try { await window.nvaCargarRedes(); return true; }
+    catch (e) { await nvaAviso("⚠️ " + e.message); return false; }
+  }
+
+  async function generar(tipo, formato) {
+    if (!await redesListas()) return;
     crearMenu();
     destino = "reel";
     formatoActual = formato === "carrusel" ? "carrusel" : "video";
@@ -1503,7 +1532,8 @@
     ? "Pedido. Las diapositivas del carrusel aparecerán aquí en unos minutos (pulsa 🔄 para actualizar)."
     : "Pedido. La previa de las diapositivas aparecerá aquí en unos minutos (pulsa 🔄 para actualizar).";          // "reel" o "historia": a qué va el formulario del evento
   // Resultados y Partidos: una story con todos los partidos de la semana (historia-semana.js)
-  function generarHistoria(tipo) {
+  async function generarHistoria(tipo) {
+    if (!await redesListas()) return;
     if (tipo === "resultados" || tipo === "proximos") { window.nvaSemana.abrir(tipo); return; }
     crearMenu();
     destino = "historia";
@@ -1513,6 +1543,7 @@
 
   // Stories: la imagen se publica tal cual, colocada en el lienzo 9:16 (editor en historia-editor.js)
   async function anadirStory(lista, file) {
+    await window.nvaCargarRedes();
     const story = window.nvaStory;
     const ajuste = Object.assign({}, story.AJUSTE_INICIAL);
     const final = await story.componer(file, ajuste);
@@ -1520,6 +1551,7 @@
   }
 
   async function editarStory(item, repintar) {
+    await window.nvaCargarRedes();
     const r = await window.nvaStory.editar(item.blob, item.ajuste);
     if (!r) return;
     URL.revokeObjectURL(item.url);
@@ -1543,6 +1575,7 @@
   async function subirYPedirHistoria(imagenes, datos, estado, boton) {
     boton.disabled = true;
     try {
+      await window.nvaCargarRedes();
       const ig = JSON.parse(localStorage.getItem("NVA_IG_SETTINGS") || "{}");
       await window.nvaStory.crearBorrador({ token: window.igGetToken(), user: ghSettings.user, repo: ghSettings.repo, login: ig.login || "" },
         imagenes, datos, (t) => { estado.textContent = t; });
@@ -1603,6 +1636,7 @@
   }
 
   async function abrirHistoria(card) {
+    if (!await redesListas()) return;
     const id = card.dataset.id, det = card.querySelector(".ig-detalle");
     if (!det.hidden) { det.hidden = true; return; }
     det.hidden = false;
@@ -1675,6 +1709,7 @@
   // Volver a encajar una story del borrador: se parte siempre de la imagen original
   async function ajustarEnBorrador(id, meta, h, imgEl) {
     try {
+      await window.nvaCargarRedes();
       const g = window.nvaStory.gh({ token: window.igGetToken(), user: ghSettings.user, repo: ghSettings.repo });
       const origen = (meta.origenes && meta.origenes[h]) || `origen/${h.replace("historia_", "")}`;
       const original = await g.blob(`${DIR_H}/${id}/${origen}`);
@@ -1730,9 +1765,20 @@
   window.igFotosGuardadas = async (desde, hasta) => (await fotosGuardadas(desde, hasta))
     .map(c => ({ home: c.homeTeam, away: c.awayTeam, url: () => blobUrl(`PartidosyResultados/${c.photo.file}`) }));
   window.igHistoriasGenerar = generarHistoria;
-  window.addEventListener("load", () => setTimeout(cargarHistorias, 3000));
 
   window.igReelsCargar = cargar;
   window.igReelsGenerar = generar;
-  window.addEventListener("load", () => setTimeout(cargar, 2500));
+
+  // Los borradores (y sus portadas) se piden la primera vez que la sección Redes Sociales
+  // se ve en pantalla, no en cada arranque de la app
+  window.addEventListener("load", () => setTimeout(() => {
+    const zona = document.getElementById("igSoloToken");
+    let hecho = false;
+    const pedir = () => { if (hecho) return; hecho = true; cargar(); cargarHistorias(); };
+    if (!zona || !("IntersectionObserver" in window)) { pedir(); return; }
+    const obs = new IntersectionObserver(ents => {
+      if (ents.some(e => e.isIntersecting)) { obs.disconnect(); pedir(); }
+    });
+    obs.observe(zona);
+  }, 1500));
 })();

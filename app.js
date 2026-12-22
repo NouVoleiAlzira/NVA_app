@@ -1,4 +1,27 @@
   // ---------------------------------------------------------------------
+  //  GIRAR A HORIZONTAL (ventanas a pantalla completa del móvil)
+  //  En la app instalada se intenta girar sin pedir pantalla completa: así
+  //  Chrome no enseña su aviso «para salir de la pantalla completa, arrastra
+  //  desde la parte superior…». Si el móvil no deja girar así (o es una
+  //  pestaña del navegador), se pide pantalla completa y se gira.
+  //  Devuelve true si se pidió pantalla completa.
+  // ---------------------------------------------------------------------
+  window.nvaPonerHorizontal = async function () {
+    const so = screen.orientation;
+    const instalada = (window.matchMedia && matchMedia("(display-mode: standalone), (display-mode: fullscreen)").matches) || navigator.standalone === true;
+    if (instalada && so && so.lock) {
+      try { await so.lock("landscape"); return false; } catch (e) { /* se prueba con pantalla completa */ }
+    }
+    let completa = false;
+    try {
+      const de = document.documentElement;
+      if (de.requestFullscreen && !document.fullscreenElement) { await de.requestFullscreen({ navigationUI: "hide" }); completa = true; }
+    } catch (e) { /* sin pantalla completa */ }
+    try { if (so && so.lock) await so.lock("landscape"); } catch (e) { /* sin giro */ }
+    return completa;
+  };
+
+  // ---------------------------------------------------------------------
   //  CARGA DIFERIDA DE LIBRERÍAS PESADAS (html2canvas, jsPDF, Chart.js)
   //  Antes se cargaban las 3 en <head> en cada visita (~700 KB) aunque el
   //  usuario nunca generase un PDF ni viera un gráfico. Ahora se cargan
@@ -4911,11 +4934,7 @@
     }
     renderWeekCalendar();
     if (on) {
-      try {
-        const de = document.documentElement;
-        if (de.requestFullscreen && !document.fullscreenElement) { await de.requestFullscreen({ navigationUI: "hide" }); wkPantalla = true; }
-        if (screen.orientation && screen.orientation.lock) await screen.orientation.lock("landscape");
-      } catch (e) { /* sin bloqueo de giro: se gira con CSS */ }
+      if (await nvaPonerHorizontal()) wkPantalla = true;   // sin bloqueo de giro: se gira con CSS
       if (wkAmpliado) setTimeout(renderWeekCalendar, 250);   // tras el giro cambia el tamaño
     } else {
       try { if (screen.orientation && screen.orientation.unlock) screen.orientation.unlock(); } catch (e) {}

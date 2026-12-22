@@ -630,11 +630,7 @@
       document.body.appendChild(ov);
       document.body.classList.add("cp-tl-abierta");
       renderMatches();
-      try {
-        const de = document.documentElement;
-        if (de.requestFullscreen && !document.fullscreenElement) { await de.requestFullscreen({ navigationUI: "hide" }); tlPantalla = true; }
-        if (screen.orientation && screen.orientation.lock) await screen.orientation.lock("landscape");
-      } catch (e) { /* sin bloqueo de giro: se gira con CSS */ }
+      if (await nvaPonerHorizontal()) tlPantalla = true;   // sin bloqueo de giro: se gira con CSS
     } else {
       const ov = document.getElementById("cpTlFull");
       if (tlSitio && tlSitio.parentNode) { tlSitio.parentNode.insertBefore(tl, tlSitio); tlSitio.remove(); }

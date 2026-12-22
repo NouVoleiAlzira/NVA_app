@@ -23,7 +23,8 @@
   const esc = escapeHtml;
   const pad = (n) => String(n).padStart(2, "0");
   const isoDay = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
-  const fmtDay = (iso) => { const [y, m, d] = iso.split("-"); return `${d}/${m}/${y}`; };
+  // Solo fechas AAAA-MM-DD: el resultado se pinta como HTML y el texto viene de archivos que escriben otros usuarios
+  const fmtDay = (iso) => { const t = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(iso || "")); return t ? `${t[3]}/${t[2]}/${t[1]}` : ""; };
   const DIAS = ["Dom", "Lun", "Mar", "Mié", "Jue", "Vie", "Sáb"];
 
   // ---------- Sección plegable (empieza plegada) ----------
@@ -846,7 +847,7 @@
   window.cpShowChanges = function (btn) {
     const key = btn.dataset.key, info = cp.teams[key];
     if (!info) return;
-    const line = (m) => `${fmtDay(m.date)} ${m.time && m.time !== "00:00" ? m.time : "(sin hora)"} · ${m.home ? "🏠 vs" : "✈️ en"} ${esc(m.rival)}${m.venue ? `<br><small>${esc(m.venue)}</small>` : ""}`;
+    const line = (m) => `${fmtDay(m.date)} ${m.time && m.time !== "00:00" ? esc(m.time) : "(sin hora)"} · ${m.home ? "🏠 vs" : "✈️ en"} ${esc(m.rival)}${m.venue ? `<br><small>${esc(m.venue)}</small>` : ""}`;
     const what = (a, b) => [a.date !== b.date && "fecha", a.time !== b.time && "hora", a.venue !== b.venue && "pabellón"].filter(Boolean).join(", ");
     const list = info.changes;
     const body = !list ? `<div class="cp-modal-txt">No hay detalle guardado de este cambio (se detectó antes de que la app guardara el detalle). La próxima vez que cambie se podrá ver aquí.</div>`

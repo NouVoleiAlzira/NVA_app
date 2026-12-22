@@ -1499,7 +1499,7 @@
       return;
     }
 
-    const fmtDate = (d) => { const [y, m, dd] = d.split("-"); return `${dd}/${m}/${y}`; };
+    const fmtDate = (d) => { const [y, m, dd] = String(d || "").split("-"); return escapeHtml(`${dd}/${m}/${y}`); };
     document.getElementById("resultsMatchesPeriod").innerText =
       `Período: ${fmtDate(rangeStart)} al ${fmtDate(rangeEnd)}. Marca los partidos que quieres incluir en el PDF:`;
 
@@ -1510,7 +1510,7 @@
       const label = document.createElement("label");
       label.style.cssText = "display:flex; align-items:center; gap:10px; padding:8px 10px; background:var(--sf-fila); border:1px solid var(--borde); border-radius:12px; cursor:pointer; font-size:0.82rem; color:var(--txt-1);";
       const scoreTxt = sm.hasScore
-        ? `${escapeHtml(sm.home)} <b>${sm.sl} - ${sm.sv}</b> ${escapeHtml(sm.visit)}`
+        ? `${escapeHtml(sm.home)} <b>${escapeHtml(sm.sl)} - ${escapeHtml(sm.sv)}</b> ${escapeHtml(sm.visit)}`
         : `<span style="color:var(--txt-2);">Sin resultado</span>`;
       label.innerHTML = `
         <input type="checkbox" class="results-match-check" data-idx="${i}" checked onchange="updateResultsSelectionUI()" style="width:18px; height:18px; flex-shrink:0;">
@@ -1595,7 +1595,7 @@
               const clubPts = clubEsLocal ? a : b, rivPts = clubEsLocal ? b : a;
               cls = clubPts > rivPts ? "w" : (clubPts < rivPts ? "l" : "");
             }
-            return `<span class="nva-set ${cls}">${s.local}-${s.visitante}</span>`;
+            return `<span class="nva-set ${cls}">${escapeHtml(s.local)}-${escapeHtml(s.visitante)}</span>`;
           }).join("")
         : "";
       const d = new Date(log.fecha + "T12:00:00");
@@ -5539,7 +5539,7 @@
       const numTxt = teamHasSeveralMatches(log.equipo, log.fecha) || n > 1 ? ` · ${matchNumLabel(n)}` : "";
       const m = log.marcador;
       const resultHtml = m
-        ? `<div style="font-size:0.72rem; color:#0f172a; font-weight:700; margin-top:2px;">${escapeHtml(m.local || 'Home')} ${m.setsLocal ?? 0} - ${m.setsVisitante ?? 0} ${escapeHtml(m.visitante || 'VISIT')}</div>`
+        ? `<div style="font-size:0.72rem; color:#0f172a; font-weight:700; margin-top:2px;">${escapeHtml(m.local || 'Home')} ${escapeHtml(m.setsLocal ?? 0)} - ${escapeHtml(m.setsVisitante ?? 0)} ${escapeHtml(m.visitante || 'VISIT')}</div>`
         : "";
 
       const card = document.createElement("div");

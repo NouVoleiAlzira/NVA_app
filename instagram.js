@@ -156,7 +156,9 @@
   const ESTADOS = { previa: "🖼️ Previa · falta crear el vídeo", borrador: "📝 Borrador", confirmado: "✅ Confirmado · pendiente de publicar", publicado: "📲 Publicado", descartado: "🗑️ Descartado", error: "⚠️ Error al publicar" };
   const TIPOS = { resultados: "🏆 Resultados de la semana", proximos: "📅 Próximos partidos", actividad: "📸 Actividad", evento: "📸 Evento" };
   const esc = escapeHtml;
-  const fmt = (s) => { if (!s) return ""; const [y, m, d] = s.slice(0, 10).split("-"); return `${d}/${m}`; };
+  // Solo enlaces https (un «javascript:» guardado en meta.json ejecutaría código al tocarlo)
+  const enlaceSeguro = (u) => /^https:\/\//i.test(String(u || ""));
+  const fmt = (s) => { if (!s) return ""; const [y, m, d] = String(s).slice(0, 10).split("-"); return esc(`${d}/${m}`); };
   const videos = {};   // id -> objectURL ya descargado
   const fotosPrevia = {};   // ruta -> imagen de las fotos de una previa (para «Encajar las fotos»)
 
@@ -287,7 +289,7 @@
     try {
       const idx = await getJson(`${DIR}/indice.json`);
       const todos = ((idx && idx.borradores) || []).filter(b => !OCULTOS.includes(b.estado) && (b.formato === "carrusel") === carr);
-      const det = (b) => b.tipo === "evento" ? `${esc(b.titulo || "")} · ${b.fotos || 0} fotos` : `${fmt(b.desde)} – ${fmt(b.hasta)} · ${b.partidos || 0} partidos`;
+      const det = (b) => b.tipo === "evento" ? `${esc(b.titulo || "")} · ${Number(b.fotos) || 0} fotos` : `${fmt(b.desde)} – ${fmt(b.hasta)} · ${Number(b.partidos) || 0} partidos`;
       const borr = todos.filter(b => b.estado !== "publicado").slice(0, 12), publ = todos.filter(b => b.estado === "publicado").slice(0, 30);
       el.innerHTML = borr.length ? borr.map(b => tarjeta(b, TIPOS[b.tipo] || esc(b.tipo), det(b), false)).join("")
         : `<p class="ig-info">No hay borradores pendientes.</p>`;
@@ -314,7 +316,7 @@
       <p class="ig-info">El vídeo ya no se guarda en la app para ahorrar espacio.${meta.enlace ? " Puedes verlo en Instagram." : ""}</p>
       <label class="ig-label">Texto del post</label>
       <textarea class="ig-texto" rows="8" readonly>${esc(meta.texto)}</textarea>
-      ${meta.enlace ? `<p class="ig-info"><a href="${esc(meta.enlace)}" target="_blank" rel="noopener">📲 Ver en Instagram</a></p>` : ""}`;
+      ${enlaceSeguro(meta.enlace) ? `<p class="ig-info"><a href="${esc(meta.enlace)}" target="_blank" rel="noopener">📲 Ver en Instagram</a></p>` : ""}`;
     try { det.querySelector(".ig-portada-grande").src = await blobUrl(`${DIR}/${id}/portada.jpg`); }
     catch (e) { det.querySelector(".ig-portada-grande").remove(); }
   }
@@ -370,7 +372,7 @@
         const v = det.querySelector(".ig-video");
         v.onerror = () => { det.querySelector(".ig-video-err").hidden = false; console.error("Vídeo", v.error); };
       }
-      if (meta.enlace) det.insertAdjacentHTML("beforeend", `<p class="ig-info"><a href="${esc(meta.enlace)}" target="_blank" rel="noopener">📲 Ver en Instagram</a></p>`);
+      if (enlaceSeguro(meta.enlace)) det.insertAdjacentHTML("beforeend", `<p class="ig-info"><a href="${esc(meta.enlace)}" target="_blank" rel="noopener">📲 Ver en Instagram</a></p>`);
       if (meta.estado === "error") {
         det.insertAdjacentHTML("beforeend", `<p class="ig-info" style="color:#b91c1c;">${esc(meta.error)}</p>
           <button class="btn-save-session ig-reintentar" style="width:100%;">🔁 Reintentar publicación</button>`);
@@ -1581,7 +1583,7 @@
     try {
       const idx = await getJson(`${DIR_H}/indice.json`);
       const todos = ((idx && idx.historias) || []).filter(b => !OCULTOS.includes(b.estado));
-      const det = (b) => `${b.tipo === "evento" ? esc(b.titulo || "") : `${fmt(b.desde)} – ${fmt(b.hasta)}`} · ${b.n || 0} stories`;
+      const det = (b) => `${b.tipo === "evento" ? esc(b.titulo || "") : `${fmt(b.desde)} – ${fmt(b.hasta)}`} · ${Number(b.n) || 0} stories`;
       const borr = todos.filter(b => b.estado !== "publicado").slice(0, 12), publ = todos.filter(b => b.estado === "publicado").slice(0, 30);
       el.innerHTML = borr.length ? borr.map(b => tarjeta(b, TIPOS_H[b.tipo] || esc(b.tipo), det(b), false)).join("")
         : `<p class="ig-info">No hay borradores pendientes.</p>`;

@@ -293,7 +293,7 @@ body.visor-abierto{overflow:hidden}
   // ---------- Partidos ----------
   const ganado = p => p.res ? (p.casa ? p.res.l > p.res.v : p.res.v > p.res.l) : null;
   function pastilla(p) {
-    if (p.res) return `<span class="pill ${ganado(p) ? "g" : "pe"}">${p.res.l} - ${p.res.v}</span>`;
+    if (p.res) return `<span class="pill ${ganado(p) ? "g" : "pe"}">${esc(p.res.l)} - ${esc(p.res.v)}</span>`;
     return `<span class="pill n">${p.fecha >= hoy() && !p.anulado ? "VS" : "-"}</span>`;
   }
   function filaPartido(eq, p, conEquipo) {

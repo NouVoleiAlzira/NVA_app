@@ -96,7 +96,8 @@
 
   async function verVinculos(enlaces) {
     if (!enlaces) { mostrarCargando("Cargando vínculos..."); try { enlaces = await leerEnlaces(); } finally { ocultarCargando(); } }
-    const keys = equipos().filter(k => enlaces[k]);
+    // Solo enlaces https: el archivo lo pueden escribir otros usuarios y un «javascript:» ejecutaría código
+    const keys = equipos().filter(k => enlaces[k] && /^https:\/\//i.test(String(enlaces[k].url || "")));
     Object.keys(enlaces).forEach(k => { if (!keys.includes(k)) keys.push(k); });   // equipos ya dados de baja
     const o = document.createElement("div");
     o.className = "cp-modal";

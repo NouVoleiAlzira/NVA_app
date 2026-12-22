@@ -73,7 +73,7 @@
 
   async function lineasPdf(data) {
     await ensurePdfJs();
-    const pdf = await window.pdfjsLib.getDocument({ data }).promise;
+    const pdf = await window.pdfjsLib.getDocument({ data, isEvalSupported: false }).promise;
     const out = [];
     for (let p = 1; p <= pdf.numPages; p++) {
       const content = await (await pdf.getPage(p)).getTextContent();

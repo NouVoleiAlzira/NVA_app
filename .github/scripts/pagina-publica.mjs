@@ -143,16 +143,35 @@ function buscarFicha(lista, nombre, categoria) {
 
 // ---------- Escudos: se copian a partidos/escudos/ solo los que se usan ----------
 const escudosUsados = new Map();   // ruta en Supabase -> nombre del archivo publicado
+let sharp;   // undefined = sin probar; null = no está
+async function cargarSharp() {
+  if (sharp === undefined) {
+    try { sharp = (await import("sharp")).default; }
+    catch { sharp = null; console.log("sharp no está instalado: los escudos se publican sin reducir."); }
+  }
+  return sharp;
+}
 async function escudo(ruta) {
   if (!ruta) return "";
   if (escudosUsados.has(ruta)) return escudosUsados.get(ruta);
   const datos = await leerBinario(ruta);
   let nombre = "";
   if (datos && datos.length) {
-    const ext = (path.extname(ruta) || ".png").toLowerCase();
-    nombre = "escudos/" + slug(path.basename(ruta, ext)) + "-" + crypto.createHash("sha1").update(datos).digest("hex").slice(0, 8) + ext;
+    let ext = (path.extname(ruta) || ".png").toLowerCase();
+    const huella = crypto.createHash("sha1").update(datos).digest("hex").slice(0, 8);
+    // En la página se ven a 74 px: se publican en WebP de 240 px (unos 10-20 KB en vez de ~125 KB).
+    // Si sharp no está o la imagen no se puede convertir, se publica la original.
+    let salida = datos;
+    const sh = await cargarSharp();
+    if (sh) {
+      try {
+        salida = await sh(datos).resize(240, 240, { fit: "inside", withoutEnlargement: true }).webp({ quality: 82 }).toBuffer();
+        ext = ".webp";
+      } catch (e) { console.log(`Escudo ${ruta}: no se pudo convertir a WebP (${e.message}); se publica el original.`); salida = datos; }
+    }
+    nombre = "escudos/" + slug(path.basename(ruta, path.extname(ruta))) + "-" + huella + ext;
     fs.mkdirSync(path.join(SALIDA, "escudos"), { recursive: true });
-    fs.writeFileSync(path.join(SALIDA, nombre), datos);
+    if (!fs.existsSync(path.join(SALIDA, nombre))) fs.writeFileSync(path.join(SALIDA, nombre), salida);
   }
   escudosUsados.set(ruta, nombre);
   return nombre;

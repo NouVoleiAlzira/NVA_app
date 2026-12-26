@@ -1,6 +1,6 @@
 // Service Worker - Nou Volei Alzira
 // Sube el número de versión cada vez que quieras forzar una renovación completa de la caché.
-const VERSION = "nva-v287";
+const VERSION = "nva-v288";
 
 const SHELL_CACHE = VERSION + "-shell";
 const CDN_CACHE = VERSION + "-cdn";
@@ -63,8 +63,10 @@ const CDN_HOSTS = ["cdnjs.cloudflare.com", "cdn.jsdelivr.net"];
 self.addEventListener("install", (event) => {
   event.waitUntil(
     caches.open(SHELL_CACHE).then((cache) =>
-      // Se añaden uno a uno: si falta algún archivo (p.ej. un icono) no se rompe la instalación
-      Promise.all(SHELL_FILES.map((f) => cache.add(f).catch(() => null)))
+      // Se añaden uno a uno: si falta algún archivo (p.ej. un icono) no se rompe la instalación.
+      // «reload»: siempre del servidor, nunca de la caché del navegador (GitHub Pages
+      // la deja 10 min), para que cada versión guarde sus archivos de verdad.
+      Promise.all(SHELL_FILES.map((f) => cache.add(new Request(f, { cache: "reload" })).catch(() => null)))
     ).then(() => self.skipWaiting())
   );
 });
@@ -86,7 +88,32 @@ self.addEventListener("activate", (event) => {
   );
 });
 
-// Red primero (con límite de tiempo) y, si falla, caché. Así siempre ves la última versión si hay red.
+// Archivos de la app (la página, sus scripts, estilos y fuentes): de la copia guardada al
+// instalar esta versión, sin esperar a la red. Con poca red antes cada archivo esperaba
+// a la red hasta 4 s y la app se quedaba ~30 s en la pantalla de arranque.
+// Las versiones nuevas llegan con un sw.js nuevo (VERSION): el navegador lo comprueba
+// al abrir, guarda los archivos nuevos y index.html recarga la app si se acaba de abrir.
+// Lo que no está en la copia se pide a la red y se guarda; si ya estaba guardado,
+// se sirve la copia y se actualiza por detrás para la próxima vez.
+async function shellFirst(request, cacheName) {
+  const cache = await caches.open(cacheName);
+  // Solo la propia app (/NVA_app/ o index.html); otras páginas (un PDF abierto aparte…) se piden tal cual
+  const navegar = request.mode === "navigate" && /\/(index\.html)?$/.test(new URL(request.url).pathname);
+  const shell = await cache.match(navegar ? "index.html" : request, { ignoreSearch: true });
+  if (shell) {
+    if (!navegar && !esShell(request.url)) {
+      fetch(new Request(request.url, { cache: "no-cache", credentials: "same-origin" }))
+        .then((res) => { if (res && res.ok) cache.put(request, res); })
+        .catch(() => {});
+    }
+    return shell;
+  }
+  return networkFirst(request, cacheName, 4000);
+}
+const SHELL_URLS = new Set(SHELL_FILES.map((f) => new URL(f, self.location.href).href));
+const esShell = (url) => SHELL_URLS.has(url.split(/[?#]/)[0]);
+
+// Red primero (con límite de tiempo) y, si falla, caché.
 function networkFirst(request, cacheName, timeoutMs) {
   return new Promise((resolve) => {
     let settled = false;
@@ -152,6 +179,6 @@ self.addEventListener("fetch", (event) => {
 
   // Archivos propios de la app
   if (url.origin === self.location.origin) {
-    event.respondWith(networkFirst(req, SHELL_CACHE, 4000));
+    event.respondWith(shellFirst(req, SHELL_CACHE));
   }
 });

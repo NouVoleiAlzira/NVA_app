@@ -205,19 +205,60 @@
     try { await (await caches.open(CACHE_TEXTOS)).delete(claveTexto(ruta)); } catch (e) {}
   }
 
+  // ------------------------------------------------------------------
+  // Poca red: con cobertura muy débil las peticiones no fallan, se quedan
+  // colgadas. Si hay copia en el dispositivo y Supabase no contesta en
+  // ESPERA_RED, se usa la copia; la petición sigue por detrás y, si al final
+  // trae algo distinto, se avisa a la app («nva-datos-nuevos») para que
+  // vuelva a sincronizar.
+  // ------------------------------------------------------------------
+  const ESPERA_RED = 3000;
+  let pocaRed = false, avisoNuevos = null;
+  function marcarPocaRed(si) {
+    if (pocaRed === si) return;
+    pocaRed = si;
+    const badge = document.getElementById("netStatusBadge");
+    if (!badge || !navigator.onLine) return;
+    badge.innerText = si ? "Poca red" : "Online";
+    badge.title = si ? "La red tarda: se muestran los datos guardados en este dispositivo" : "";
+    badge.className = "network-badge " + (si ? "network-offline" : "network-online");
+  }
+  function avisarDatosNuevos() {
+    clearTimeout(avisoNuevos);
+    avisoNuevos = setTimeout(() => window.dispatchEvent(new Event("nva-datos-nuevos")), 1500);
+  }
+  // Devuelve lo que traiga la red o, si tarda o falla, la copia (si la hay).
+  async function redOCopia(red, copia, alLlegarTarde) {
+    if (copia == null) return red;
+    const r = await Promise.race([
+      red.then(v => ({ v }), e => ({ e })),
+      // Si ya se vio que la red va mal, apenas se espera
+      new Promise(res => setTimeout(() => res(null), pocaRed ? 600 : ESPERA_RED))
+    ]);
+    if (r && !("e" in r)) { marcarPocaRed(false); return r.v; }
+    marcarPocaRed(true);
+    if (!r) red.then(v => { marcarPocaRed(false); if (alLlegarTarde) alLlegarTarde(v); }).catch(() => {});
+    return copia;
+  }
+
   // Lee un archivo de texto: si la copia del dispositivo tiene la misma versión, solo se pide la versión.
   async function filaTexto(ruta) {
     const copia = await textoGuardado(ruta);
-    if (copia) {
-      const { data, error } = await sb.from("archivos").select("version, actualizado").eq("ruta", ruta).maybeSingle();
+    const red = (async () => {
+      if (copia) {
+        const { data, error } = await sb.from("archivos").select("version, actualizado").eq("ruta", ruta).maybeSingle();
+        revisar(error);
+        if (error) throw error;
+        if (!data) { await olvidarTexto(ruta); return null; }
+        if (data.version === copia.version && data.actualizado === copia.actualizado) return copia;
+      }
+      const { data, error } = await sb.from("archivos").select("contenido, version, actualizado").eq("ruta", ruta).maybeSingle();
       revisar(error);
-      if (!data) { await olvidarTexto(ruta); return null; }
-      if (data.version === copia.version && data.actualizado === copia.actualizado) return copia;
-    }
-    const { data, error } = await sb.from("archivos").select("contenido, version, actualizado").eq("ruta", ruta).maybeSingle();
-    revisar(error);
-    if (data) await guardarTexto(ruta, data);
-    return data;
+      if (copia && error) throw error;
+      if (data) await guardarTexto(ruta, data);
+      return data;
+    })();
+    return redOCopia(red, copia, v => { if (v !== copia) avisarDatosNuevos(); });
   }
 
   // Binario por ruta y versión: de la copia del dispositivo o, si no hay, de la URL indicada.
@@ -282,7 +323,26 @@
     return null;
   }
 
+  // Último listado de cada carpeta, para abrir con poca red
+  const claveLista = ruta => "https://nva-cache.local/l/" + encodeURIComponent(ruta || "");
+  async function listaGuardada(ruta) {
+    if (!hayCaches) return null;
+    try { const r = await (await caches.open(CACHE_TEXTOS)).match(claveLista(ruta)); return r ? await r.json() : null; } catch (e) { return null; }
+  }
+  async function guardarLista(ruta, items) {
+    if (!hayCaches) return;
+    try { await (await caches.open(CACHE_TEXTOS)).put(claveLista(ruta), new Response(JSON.stringify(items), { headers: { "Content-Type": "application/json" } })); } catch (e) {}
+  }
+  const firmaLista = items => JSON.stringify((items || []).map(x => [x.path, x.sha]));
+
   async function listarCarpeta(ruta) {
+    const copia = await listaGuardada(ruta);
+    const red = itemsCarpeta(ruta).then(async items => { await guardarLista(ruta, items); return items; });
+    const items = await redOCopia(red, copia, v => { if (firmaLista(v) !== firmaLista(copia)) avisarDatosNuevos(); });
+    return items.length ? json(200, items) : null;
+  }
+
+  async function itemsCarpeta(ruta) {
     const pref = ruta ? ruta.replace(/\/$/, "") + "/" : "";
     const items = new Map();
     // Sin «contenido»: antes la lista traía todos los archivos enteros (Egress) aunque la app
@@ -318,7 +378,7 @@
         size: (o.metadata && o.metadata.size) || 0, download_url: urls[pref + o.name] || null
       });
     });
-    return items.size ? json(200, Array.from(items.values())) : null;
+    return Array.from(items.values());
   }
 
   async function guardar(ruta, init) {
@@ -430,6 +490,9 @@
     const ruta = resto.slice(1).map(decodeURIComponent).join("/").replace(/\/$/, "");
     if (metodo === "PUT") return guardar(ruta, init);
     if (metodo === "DELETE") return borrar(ruta);
+    // Carpeta ya listada antes en este dispositivo: se lista directamente (con poca red,
+    // comprobar antes si es un archivo de Storage dejaba la petición colgada)
+    if (ruta && !/\.[a-z0-9]{2,5}$/i.test(ruta) && await listaGuardada(ruta)) return (await listarCarpeta(ruta)) || noEncontrado();
     const leido = ruta && await leerArchivo(ruta, init);
     if (leido) return leido;
     // Un archivo (con extensión) que no existe no es una carpeta: no se lista
@@ -777,22 +840,61 @@
     return entrando;
   }
 
+  // Perfil, permisos y sesión que quedaron guardados en este dispositivo
+  function guardadoLocal() {
+    try {
+      const p = JSON.parse(localStorage.getItem("NVA_PERFIL") || "null");
+      const m = JSON.parse(localStorage.getItem("NVA_PERMISOS") || "null");
+      const ses = Object.keys(localStorage).filter(k => k.startsWith("NVA_SUPABASE_AUTH"))
+        .some(k => { try { return !!JSON.parse(localStorage.getItem(k)).refresh_token; } catch (e) { return false; } });
+      return p && p.activo && p.email && m && ses ? { perfil: p, permisos: m } : null;
+    } catch (e) { return null; }
+  }
+
+  // Con sesión guardada la app se abre al momento con lo guardado. La sesión,
+  // el perfil y los permisos se comprueban después por detrás: con poca red
+  // renovar la sesión o pedir el perfil podía tardar minutos y la app no abría.
   async function cargarSesion() {
+    const g = !perfil && guardadoLocal();
+    if (g) {
+      perfil = g.perfil;
+      permisos = g.permisos;
+      entrarYa();
+      comprobarSesion().catch(e => console.warn("Comprobar sesión:", e));
+      return;
+    }
+    return comprobarSesion();
+  }
+
+  function olvidarPerfil() {
+    try { ["NVA_PERFIL", "NVA_PERMISOS"].forEach(k => localStorage.removeItem(k)); } catch (e) {}
+  }
+
+  async function comprobarSesion() {
     const { data: s } = await sb.auth.getSession();
-    if (!s.session) return pintarLogin("login");
+    if (!s.session) { olvidarPerfil(); return pintarLogin("login"); }
     const { data: p, error: e1 } = await sb.from("perfiles").select("*").eq("id", s.session.user.id).maybeSingle();
     if (e1 && /failed to fetch/i.test(e1.message || "")) {
       // Sin conexión: se usa el último perfil conocido para poder seguir trabajando
-      try { perfil = JSON.parse(localStorage.getItem("NVA_PERFIL") || "null"); permisos = JSON.parse(localStorage.getItem("NVA_PERMISOS") || "{}"); } catch (e) {}
+      if (!perfil) try { perfil = JSON.parse(localStorage.getItem("NVA_PERFIL") || "null"); permisos = JSON.parse(localStorage.getItem("NVA_PERMISOS") || "{}"); } catch (e) {}
       if (!perfil) return pintarLogin("login", "Sin conexión. Conéctate para iniciar sesión.");
+    } else if (e1) {
+      // Otro error (p. ej. del servidor): si ya se entró con lo guardado, se sigue así
+      if (!perfil) return pintarLogin("login", "No se ha podido comprobar tu cuenta. Inténtalo de nuevo.");
     } else {
-      if (!p || !p.activo) { await sb.auth.signOut(); return pintarLogin("login", "Tu cuenta no está activa. Habla con el propietario."); }
+      if (!p || !p.activo) { olvidarPerfil(); await sb.auth.signOut(); return pintarLogin("login", "Tu cuenta no está activa. Habla con el propietario."); }
       perfil = p;
-      const { data: lista } = await sb.rpc("mis_permisos");
+      const { data: lista, error: e2 } = await sb.rpc("mis_permisos");
+      if (e2 && Object.keys(permisos).length) { entrarYa(); return; }   // se mantienen los guardados
       permisos = {};
       (lista || []).forEach(x => { permisos[x.menu] = x.acceso; });
       try { localStorage.setItem("NVA_PERFIL", JSON.stringify(perfil)); localStorage.setItem("NVA_PERMISOS", JSON.stringify(permisos)); } catch (e) {}
     }
+    entrarYa();
+  }
+
+  // Quita la pantalla de acceso, aplica los permisos y deja pasar las peticiones de datos
+  function entrarYa() {
     // Instagram: la sección se activa sola si el rol puede escribir en ella
     try {
       if (permisos.instagram === "escritura") localStorage.setItem("NVA_IG_SETTINGS", JSON.stringify({ token: "supabase", login: perfil.email }));

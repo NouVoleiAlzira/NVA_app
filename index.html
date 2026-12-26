@@ -1059,6 +1059,17 @@
 <!-- Registro del Service Worker (PWA) -->
 <script>
   if ("serviceWorker" in navigator) {
+    // La app se abre con los archivos guardados de su versión (sw.js). Si al abrir
+    // llega una versión nueva, se recarga sola en los primeros 30 s para enseñarla,
+    // salvo que haya una pantalla de registro abierta. Más tarde ya no se interrumpe:
+    // saldrá al volver a abrir o al tocar el encabezado.
+    var swAbierta = Date.now(), swHabia = !!navigator.serviceWorker.controller, swRecargada = false;
+    navigator.serviceWorker.addEventListener("controllerchange", function () {
+      if (!swHabia || swRecargada || Date.now() - swAbierta > 30000) return;
+      if (typeof window.nvaAvisoAntesDeRecargar === "function" && window.nvaAvisoAntesDeRecargar()) return;
+      swRecargada = true;
+      location.reload();
+    });
     window.addEventListener("load", function () {
       navigator.serviceWorker.register("sw.js").catch(function (err) {
         console.warn("Service Worker no registrado:", err);

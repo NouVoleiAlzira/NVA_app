@@ -239,6 +239,11 @@
     });
     window.addEventListener("offline", updateNetworkStatusUI);
 
+    // Con poca red se abrió con los datos guardados en el dispositivo; cuando
+    // Supabase por fin contesta con algo distinto (nva-supabase.js), se
+    // vuelve a sincronizar para pintar lo último.
+    window.addEventListener("nva-datos-nuevos", () => fullSyncFromGitHub(true));
+
     renderCoachTeamSelection();
     loadGitHubSettingsUI();
     setupColorPickers();

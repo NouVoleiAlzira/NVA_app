@@ -1,6 +1,6 @@
 // Service Worker - Nou Volei Alzira
 // Sube el número de versión cada vez que quieras forzar una renovación completa de la caché.
-const VERSION = "nva-v289";
+const VERSION = "nva-v290";
 
 const SHELL_CACHE = VERSION + "-shell";
 const CDN_CACHE = VERSION + "-cdn";
@@ -60,15 +60,37 @@ const SHELL_FILES = [
 // Librerías externas que app.js carga bajo demanda (PDF y gráficos)
 const CDN_HOSTS = ["cdnjs.cloudflare.com", "cdn.jsdelivr.net"];
 
-self.addEventListener("install", (event) => {
-  event.waitUntil(
-    caches.open(SHELL_CACHE).then((cache) =>
-      // Se añaden uno a uno: si falta algún archivo (p.ej. un icono) no se rompe la instalación.
+// Instalación «todo o nada»: si algún archivo no llega (poca red), la versión nueva no se
+// instala y sigue la anterior con su copia completa; el navegador lo reintenta al abrir otra vez.
+// Antes se instalaba igual con huecos y, al borrar la copia anterior, la app tenía que bajar
+// de la red lo que faltaba: con wifi lenta llegó a tardar 90 s en abrir.
+async function guardarArchivo(cache, f) {
+  for (let intento = 1; ; intento++) {
+    try {
       // «reload»: siempre del servidor, nunca de la caché del navegador (GitHub Pages
       // la deja 10 min), para que cada versión guarde sus archivos de verdad.
-      Promise.all(SHELL_FILES.map((f) => cache.add(new Request(f, { cache: "reload" })).catch(() => null)))
-    ).then(() => self.skipWaiting())
-  );
+      const res = await fetch(new Request(f, { cache: "reload" }));
+      if (!res.ok) throw new Error(f + ": HTTP " + res.status);
+      await cache.put(f, res);
+      return;
+    } catch (e) {
+      if (intento >= 3) throw e;
+      await new Promise((r) => setTimeout(r, 1500 * intento));
+    }
+  }
+}
+
+self.addEventListener("install", (event) => {
+  event.waitUntil((async () => {
+    const cache = await caches.open(SHELL_CACHE);
+    try {
+      await Promise.all(SHELL_FILES.map((f) => guardarArchivo(cache, f)));
+    } catch (e) {
+      await caches.delete(SHELL_CACHE);
+      throw e;   // instalación fallida: se queda la versión anterior
+    }
+    await self.skipWaiting();
+  })());
 });
 
 // La app pide activar ya una versión nueva que se haya quedado esperando
@@ -99,7 +121,9 @@ async function shellFirst(request, cacheName) {
   const cache = await caches.open(cacheName);
   // Solo la propia app (/NVA_app/ o index.html); otras páginas (un PDF abierto aparte…) se piden tal cual
   const navegar = request.mode === "navigate" && /\/(index\.html)?$/.test(new URL(request.url).pathname);
-  const shell = await cache.match(navegar ? "index.html" : request, { ignoreSearch: true });
+  const shell = (await cache.match(navegar ? "index.html" : request, { ignoreSearch: true })) ||
+    // Por si acaso: copia de cualquier versión guardada antes que esperar a la red
+    (navegar ? await caches.match("index.html", { ignoreSearch: true }) : null);
   if (shell) {
     if (!navegar && !esShell(request.url)) {
       fetch(new Request(request.url, { cache: "no-cache", credentials: "same-origin" }))

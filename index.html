@@ -1056,6 +1056,47 @@
 <!-- Botón ATRÁS del móvil: cierra la ventana abierta, luego vuelve atrás; solo sale de la app desde la pantalla principal -->
 <script src="atras.js" defer></script>
 
+<!-- Tiempos de arranque: se guardan los 5 últimos y se ven al tocar «Online» arriba.
+     Sirven para saber si la espera al abrir es de la app o del móvil antes de abrirla. -->
+<script>
+  (function () {
+    var CLAVE = "NVA_ARRANQUES";
+    function ms(v) { return v == null || isNaN(v) ? "—" : (v / 1000).toFixed(1).replace(".", ",") + " s"; }
+    function leer() { try { return JSON.parse(localStorage.getItem(CLAVE)) || []; } catch (e) { return []; } }
+    window.addEventListener("load", function () {
+      setTimeout(function () {
+        try {
+          var n = performance.getEntriesByType("navigation")[0] || {};
+          var fcp = (performance.getEntriesByType("paint").filter(function (e) { return e.name === "first-contentful-paint" || e.name === "first-paint"; }).pop() || {}).startTime;
+          var d = {
+            cuando: new Date().toLocaleString("es-ES", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }),
+            instalada: matchMedia("(display-mode: standalone)").matches,
+            sw: !!(navigator.serviceWorker && navigator.serviceWorker.controller),
+            red: (navigator.connection && navigator.connection.effectiveType) || "",
+            pagina: n.responseEnd, pintura: fcp, dom: n.domContentLoadedEventEnd, carga: n.loadEventStart
+          };
+          var lista = leer(); lista.unshift(d);
+          localStorage.setItem(CLAVE, JSON.stringify(lista.slice(0, 5)));
+        } catch (e) {}
+      }, 0);
+    });
+    document.addEventListener("DOMContentLoaded", function () {
+      var badge = document.getElementById("netStatusBadge");
+      if (!badge) return;
+      badge.style.cursor = "pointer";
+      badge.addEventListener("click", function () {
+        var lista = leer();
+        var texto = lista.length ? lista.map(function (d) {
+          return d.cuando + (d.instalada ? " · app instalada" : " · navegador") + (d.sw ? "" : " · SIN copia") + (d.red ? " · red " + d.red : "") +
+            "\n   página " + ms(d.pagina) + " · se ve " + ms(d.pintura) + " · lista " + ms(d.dom) + " · todo " + ms(d.carga);
+        }).join("\n\n") : "Aún no hay datos.";
+        var titulo = "Tiempos de arranque (desde que el móvil empieza a cargar la app):\n\n";
+        (window.nvaAviso || alert)(titulo + texto);
+      });
+    });
+  })();
+</script>
+
 <!-- Registro del Service Worker (PWA) -->
 <script>
   if ("serviceWorker" in navigator) {

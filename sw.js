@@ -1,6 +1,6 @@
 // Service Worker - Nou Volei Alzira
 // Sube el número de versión cada vez que quieras forzar una renovación completa de la caché.
-const VERSION = "nva-v290";
+const VERSION = "nva-v291";
 
 const SHELL_CACHE = VERSION + "-shell";
 const CDN_CACHE = VERSION + "-cdn";
@@ -117,14 +117,31 @@ self.addEventListener("activate", (event) => {
 // al abrir, guarda los archivos nuevos y index.html recarga la app si se acaba de abrir.
 // Lo que no está en la copia se pide a la red y se guarda; si ya estaba guardado,
 // se sirve la copia y se actualiza por detrás para la próxima vez.
+// Diagnóstico del arranque: cada apertura de la app anota de dónde salió la página, cuánto
+// tardó el service worker en contestar y si acababa de arrancar. Se ve al tocar «Online».
+const SW_INICIO = Date.now();
+const DIAG_CACHE = "diag-sw", DIAG_URL = "https://nva-diag.local/arranques";
+async function anotarArranque(d) {
+  try {
+    const c = await caches.open(DIAG_CACHE);
+    const r = await c.match(DIAG_URL);
+    const lista = r ? await r.json() : [];
+    lista.unshift(d);
+    await c.put(DIAG_URL, new Response(JSON.stringify(lista.slice(0, 8)), { headers: { "Content-Type": "application/json" } }));
+  } catch (e) { /* sin diagnóstico */ }
+}
+
 async function shellFirst(request, cacheName) {
+  const t0 = Date.now();
   const cache = await caches.open(cacheName);
   // Solo la propia app (/NVA_app/ o index.html); otras páginas (un PDF abierto aparte…) se piden tal cual
   const navegar = request.mode === "navigate" && /\/(index\.html)?$/.test(new URL(request.url).pathname);
   const shell = (await cache.match(navegar ? "index.html" : request, { ignoreSearch: true })) ||
     // Por si acaso: copia de cualquier versión guardada antes que esperar a la red
     (navegar ? await caches.match("index.html", { ignoreSearch: true }) : null);
+  const anotar = (origen) => navegar && anotarArranque({ t: t0, origen, ms: Date.now() - t0, vivo: t0 - SW_INICIO, v: VERSION });
   if (shell) {
+    anotar("copia");
     if (!navegar && !esShell(request.url)) {
       fetch(new Request(request.url, { cache: "no-cache", credentials: "same-origin" }))
         .then((res) => { if (res && res.ok) cache.put(request, res); })
@@ -132,7 +149,9 @@ async function shellFirst(request, cacheName) {
     }
     return shell;
   }
-  return networkFirst(request, cacheName, 4000);
+  const res = await networkFirst(request, cacheName, 4000);
+  anotar("red");
+  return res;
 }
 const SHELL_URLS = new Set(SHELL_FILES.map((f) => new URL(f, self.location.href).href));
 const esShell = (url) => SHELL_URLS.has(url.split(/[?#]/)[0]);

@@ -1073,7 +1073,8 @@
             instalada: matchMedia("(display-mode: standalone)").matches,
             sw: !!(navigator.serviceWorker && navigator.serviceWorker.controller),
             red: (navigator.connection && navigator.connection.effectiveType) || "",
-            pagina: n.responseEnd, pintura: fcp, dom: n.domContentLoadedEventEnd, carga: n.loadEventStart
+            pagina: n.responseEnd, pintura: fcp, dom: n.domContentLoadedEventEnd, carga: n.loadEventStart,
+            sw0: n.workerStart, pide: n.requestStart, contesta: n.responseStart
           };
           var lista = leer(); lista.unshift(d);
           localStorage.setItem(CLAVE, JSON.stringify(lista.slice(0, 5)));
@@ -1084,12 +1085,19 @@
       var badge = document.getElementById("netStatusBadge");
       if (!badge) return;
       badge.style.cursor = "pointer";
-      badge.addEventListener("click", function () {
+      badge.addEventListener("click", async function () {
         var lista = leer();
+        var sw = [];
+        try { var r = await caches.match("https://nva-diag.local/arranques"); if (r) sw = await r.json(); } catch (e) {}
         var texto = lista.length ? lista.map(function (d) {
           return d.cuando + (d.instalada ? " · app instalada" : " · navegador") + (d.sw ? "" : " · SIN copia") + (d.red ? " · red " + d.red : "") +
-            "\n   página " + ms(d.pagina) + " · se ve " + ms(d.pintura) + " · lista " + ms(d.dom) + " · todo " + ms(d.carga);
+            "\n   página " + ms(d.pagina) + " · se ve " + ms(d.pintura) + " · lista " + ms(d.dom) + " · todo " + ms(d.carga) +
+            (d.sw && d.sw0 != null ? "\n   copia: arranca " + ms(d.sw0) + " · pide " + ms(d.pide) + " · contesta " + ms(d.contesta) : "");
         }).join("\n\n") : "Aún no hay datos.";
+        if (sw.length) texto += "\n\nCopia guardada (service worker):\n" + sw.map(function (x) {
+          var h = new Date(x.t).toLocaleString("es-ES", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit", second: "2-digit" });
+          return h + " · " + x.origen + " en " + ms(x.ms) + " · " + (x.vivo < 3000 ? "recién arrancado" : "ya despierto " + ms(x.vivo)) + " · " + String(x.v || "").replace("nva-", "");
+        }).join("\n");
         var titulo = "Tiempos de arranque (desde que el móvil empieza a cargar la app):\n\n";
         (window.nvaAviso || alert)(titulo + texto);
       });
